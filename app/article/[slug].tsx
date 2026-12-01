@@ -20,7 +20,7 @@ import { narrationTextFromHtml } from "@/utils/narration";
 import { ListenBar } from "@/components/ListenBar";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies, spacing } from "@/theme/tokens";
-import { IMAGE_WIDTHS, placeholderImageUrl, sizedImageUrl } from "@/utils/images";
+import { IMAGE_WIDTHS, imageSource, placeholderImageUrl, sizedImageUrl } from "@/utils/images";
 import { editions, site } from "@/constants/site";
 import { ArticleBylineBand, AuthorBioCard } from "@/components/AuthorMetadata";
 import { ShareBar } from "@/components/ShareBar";
@@ -401,8 +401,8 @@ export default function ArticleDetailScreen() {
                   ]}
                 >
                   <Image
-                    source={{ uri: sizedImageUrl(article.hero_image, IMAGE_WIDTHS.hero) }}
-                    placeholder={{ uri: placeholderImageUrl(article.hero_image) }}
+                    source={imageSource(sizedImageUrl(article.hero_image, IMAGE_WIDTHS.hero))}
+                    placeholder={imageSource(placeholderImageUrl(article.hero_image))}
                     placeholderContentFit="cover"
                     accessibilityLabel={article.hero_alt || article.title}
                     style={styles.heroImage}

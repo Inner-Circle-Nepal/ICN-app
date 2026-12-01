@@ -6,7 +6,7 @@ import type { ArticleCard as ArticleCardType } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
 import { timeAgo } from "@/utils/format";
-import { IMAGE_WIDTHS, sizedImageUrl } from "@/utils/images";
+import { IMAGE_WIDTHS, imageSource, sizedImageUrl } from "@/utils/images";
 import { BookmarkButton } from "./BookmarkButton";
 
 /**
@@ -130,7 +130,7 @@ export function FeaturedStory({ article, style }: FeaturedStoryProps) {
             ]}
           >
             <Image
-              source={{ uri: sizedImageUrl(article.hero_image, IMAGE_WIDTHS.hero) }}
+              source={imageSource(sizedImageUrl(article.hero_image, IMAGE_WIDTHS.hero))}
               accessibilityLabel={article.hero_alt ?? article.title}
               style={styles.image}
               contentFit="cover"
