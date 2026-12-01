@@ -1,9 +1,9 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 
-import { getPublicSupabase } from "@/lib/api/supabase";
+import { getBackendGeneration, getPublicSupabase, onBackendChange } from "@/lib/api/supabase";
 
 /** Must match the channel and event in the site's supabase/2026-11-chautari-live-list.sql. */
 const CHANNEL = "chautari-rooms";
@@ -27,9 +27,11 @@ const COALESCE_MS = 500;
  */
 export function useLiveRoomUpdates(queryKey: QueryKey): void {
   const queryClient = useQueryClient();
+  // When the app switches database (BackendSync), listen on the new one.
+  const backend = useSyncExternalStore(onBackendChange, getBackendGeneration);
 
   useEffect(() => {
-    const sb = getPublicSupabase();
+    const sb = backend >= 0 ? getPublicSupabase() : null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let channel: ReturnType<NonNullable<typeof sb>["channel"]> | null = null;
 
@@ -71,7 +73,7 @@ export function useLiveRoomUpdates(queryKey: QueryKey): void {
       stop();
     };
     // Pass a key defined once at module level, so this doesn't resubscribe.
-  }, [queryClient, queryKey]);
+  }, [queryClient, queryKey, backend]);
 }
 
 /**

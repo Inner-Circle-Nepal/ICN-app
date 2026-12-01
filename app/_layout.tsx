@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AppState, LogBox, Platform, StyleSheet, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -43,6 +43,8 @@ import { PushNudgeProvider } from "@/features/pushNudge/context";
 import { PushNudgeSheet } from "@/features/pushNudge/PushNudgeSheet";
 import { ProfileCompletionGate } from "@/features/profile/ProfileCompletionGate";
 import { UpdateGate } from "@/features/appUpdate/UpdateGate";
+import { BackendSync } from "@/features/appUpdate/BackendSync";
+import { loadRememberedBackend } from "@/lib/api/supabase";
 import { PushAccountLink } from "@/features/profile/PushAccountLink";
 import { BillingIdentity } from "@/features/wallet/BillingIdentity";
 import {
@@ -80,6 +82,14 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
  * none of `@livekit/react-native`. See src/lib/livekit/platform.ts.
  */
 registerLiveKitGlobals();
+
+/*
+ * Which database to read from: the one the site last named, remembered on
+ * the phone (src/lib/api/backendConfig.ts). A quick local read, started now
+ * and waited for below together with the fonts, so no screen asks the
+ * built-in project for news when the site has since moved it.
+ */
+const backendLoaded = loadRememberedBackend();
 
 function AppShell() {
   const router = useRouter();
@@ -275,6 +285,8 @@ function AppShell() {
       {isClerkConfigured ? <ProfileCompletionGate /> : null}
       {isClerkConfigured ? <PushAccountLink /> : null}
       {isClerkConfigured ? <BillingIdentity /> : null}
+      {/* Follows the database the site names (shares UpdateGate's request). */}
+      <BackendSync />
       {/* Last, so it covers everything above when this version is too old. */}
       <UpdateGate />
     </SafeAreaView>
@@ -293,13 +305,26 @@ export default function RootLayout() {
     Mukta_500Medium,
   });
 
+  const [backendReady, setBackendReady] = useState(false);
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    let alive = true;
+    void backendLoaded.then(() => {
+      if (alive) setBackendReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const fontsReady = fontsLoaded || Boolean(fontError);
+
+  useEffect(() => {
+    if (fontsReady && backendReady) {
       void SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError]);
+  }, [fontsReady, backendReady]);
 
-  if (!fontsLoaded && !fontError) {
+  if (!fontsReady || !backendReady) {
     return null;
   }
 

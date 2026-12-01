@@ -1,42 +1,25 @@
 import Constants from "expo-constants";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View } from "react-native";
 
 import { EmptyState } from "@/components/EmptyState";
-import { getAppVersionInfo } from "@/lib/api/appVersion";
 import { useTheme } from "@/hooks/useTheme";
+import { useAppVersionInfo } from "./useAppVersionInfo";
 import { isOutdated } from "./version";
-
-const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * "Please update": covers the whole app when this version is older than the
  * oldest one the site still supports (after a breaking change on our side,
  * such as moving the database). Asked at launch and again on returning to
- * the app after an hour. No way past it, but only a definite answer from the
- * site shows it: offline, or anything unreadable, and the app carries on.
- * Not persisted, so an old answer never blocks a cold start.
+ * the app after an hour (useAppVersionInfo). No way past it, but only a
+ * definite answer from the site shows it: offline, or anything unreadable,
+ * and the app carries on.
  */
 export function UpdateGate() {
   const { palette } = useTheme();
   const platform = Platform.OS === "android" || Platform.OS === "ios" ? Platform.OS : null;
   const installed = Constants.expoConfig?.version ?? null;
 
-  const { data, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ["app-version"],
-    queryFn: getAppVersionInfo,
-    enabled: platform !== null,
-    staleTime: HOUR_MS,
-    retry: false,
-  });
-
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (next) => {
-      if (next === "active" && Date.now() - dataUpdatedAt > HOUR_MS) void refetch();
-    });
-    return () => sub.remove();
-  }, [refetch, dataUpdatedAt]);
+  const { data } = useAppVersionInfo();
 
   if (!platform || !data || !isOutdated(installed, data.minVersion[platform])) return null;
 

@@ -4,6 +4,8 @@ import {
   SUPABASE_URL,
   isSupabaseConfigured,
 } from "@/constants/config";
+import { sameBackend, type BackendConfig } from "./backendConfig";
+import { getRememberedBackend, rememberBackend } from "@/lib/storage/backendConfig";
 
 /**
  * Anonymous, session-free Supabase client for reading published content.
@@ -14,6 +16,74 @@ import {
  */
 
 let cachedClient: SupabaseClient | null = null;
+
+/** Built into this build (EAS production variables): the fallback. */
+const BUILT_IN: BackendConfig | null = isSupabaseConfigured
+  ? { url: SUPABASE_URL.replace(/\/+$/, ""), key: SUPABASE_ANON_KEY }
+  : null;
+
+/**
+ * The project every Supabase read and write goes to: what the site last
+ * named (remembered across launches), else the built-in one. See
+ * src/lib/api/backendConfig.ts for why and for the checks.
+ */
+let active: BackendConfig | null = BUILT_IN;
+let generation = 0;
+const listeners = new Set<() => void>();
+
+export function getActiveBackend(): BackendConfig | null {
+  return active;
+}
+
+/** Changes whenever the project changes, for `useSyncExternalStore`. */
+export function getBackendGeneration(): number {
+  return generation;
+}
+
+export function onBackendChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function switchTo(config: BackendConfig): boolean {
+  if (sameBackend(active, config)) return false;
+  const old = cachedClient;
+  active = config;
+  cachedClient = null;
+  generation += 1;
+  // Realtime holds a socket to the old project; screens resubscribe on the
+  // change (useLiveRoomUpdates), so drop everything left on it.
+  if (old) void old.removeAllChannels().catch(() => {});
+  for (const l of listeners) l();
+  return true;
+}
+
+let loaded: Promise<void> | null = null;
+
+/**
+ * Switch to the remembered project, before any screen reads. Call once at
+ * start-up and wait for it (app/_layout.tsx); safe to call again.
+ */
+export function loadRememberedBackend(): Promise<void> {
+  loaded ??= getRememberedBackend().then((remembered) => {
+    if (remembered) switchTo(remembered);
+  });
+  return loaded;
+}
+
+/**
+ * Use the project the site named (already checked by parseBackendConfig).
+ * Remembers it and returns true when it is a change, so the caller can
+ * refetch and re-register for push.
+ */
+export async function applyBackendFromSite(config: BackendConfig): Promise<boolean> {
+  await loadRememberedBackend();
+  if (!switchTo(config)) return false;
+  await rememberBackend(config);
+  return true;
+}
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -47,10 +117,10 @@ function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise
 }
 
 export function getPublicSupabase(): SupabaseClient | null {
-  if (!isSupabaseConfigured) return null;
+  if (!active) return null;
   if (cachedClient) return cachedClient;
 
-  cachedClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  cachedClient = createClient(active.url, active.key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,

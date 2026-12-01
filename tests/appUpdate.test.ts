@@ -41,6 +41,7 @@ describe("getAppVersionInfo", () => {
     expect(await getAppVersionInfo()).toEqual({
       minVersion: { android: "1.3.4", ios: null },
       storeUrl: { android: "https://play.example/a", ios: "https://apps.example/i" },
+      supabase: null,
     });
   });
 
