@@ -10,7 +10,7 @@ import { useBookmarks } from "@/features/bookmarks/BookmarksContext";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
 import { canonicalArticleUrl, timeAgo } from "@/utils/format";
-import { IMAGE_WIDTHS, placeholderImageUrl, sizedImageUrl } from "@/utils/images";
+import { IMAGE_WIDTHS, imageSource, placeholderImageUrl, sizedImageUrl } from "@/utils/images";
 import { prefetchArticle } from "@/features/articles/prefetch";
 
 /**
@@ -92,7 +92,7 @@ function FeedCardInner({ article, height }: FeedCardProps) {
       {uri ? (
         <>
           <Image
-            source={{ uri }}
+            source={imageSource(uri)}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             blurRadius={40}
@@ -127,8 +127,8 @@ function FeedCardInner({ article, height }: FeedCardProps) {
         >
           {uri ? (
             <Image
-              source={{ uri }}
-              placeholder={{ uri: placeholderImageUrl(article.hero_image) }}
+              source={imageSource(uri)}
+              placeholder={imageSource(placeholderImageUrl(article.hero_image))}
               placeholderContentFit="contain"
               style={StyleSheet.absoluteFill}
               contentFit="contain"

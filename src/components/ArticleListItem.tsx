@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ArticleCard as ArticleCardType } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
-import { IMAGE_WIDTHS, placeholderImageUrl, sizedImageUrl } from "@/utils/images";
+import { IMAGE_WIDTHS, imageSource, placeholderImageUrl, sizedImageUrl } from "@/utils/images";
 import { prefetchArticle } from "@/features/articles/prefetch";
 import { StoryByline, StoryKicker } from "./FeaturedStory";
 
@@ -158,8 +158,8 @@ export function ArticleListItem({
               ]}
             >
               <Image
-                source={{ uri: sizedImageUrl(article.hero_image, IMAGE_WIDTHS.thumb) }}
-                placeholder={{ uri: placeholderImageUrl(article.hero_image) }}
+                source={imageSource(sizedImageUrl(article.hero_image, IMAGE_WIDTHS.thumb))}
+                placeholder={imageSource(placeholderImageUrl(article.hero_image))}
                 placeholderContentFit="cover"
                 accessibilityLabel={article.hero_alt ?? article.title}
                 style={styles.thumbImage}

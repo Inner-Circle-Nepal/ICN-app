@@ -40,6 +40,16 @@ export const STORAGE_URL =
   (process.env.EXPO_PUBLIC_STORAGE_URL ?? "").trim() || SUPABASE_URL;
 
 /**
+ * Our own address for public files: `MEDIA_URL/<bucket>/<path>`. Stories and
+ * room banners saved since the 2026-11 database move name this host rather
+ * than a Supabase project; Caddy on the droplet forwards it to wherever the
+ * files are stored, so they can move without rewriting data or releasing apps.
+ */
+export const MEDIA_URL = (
+  (process.env.EXPO_PUBLIC_MEDIA_URL ?? "").trim() || "https://media.icn.news"
+).replace(/\/$/, "");
+
+/**
  * Clerk's publishable key.
  *
  * Publishable by name and by nature — it identifies the Clerk application to

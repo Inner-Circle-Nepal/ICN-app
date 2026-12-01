@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { normaliseArticleRow } from "@/lib/api/queries";
-import { IMAGE_WIDTHS, sizedImageUrl } from "@/utils/images";
+import { IMAGE_WIDTHS, imageSource, sizedImageUrl } from "@/utils/images";
 import { bookmarkToArticleCard, toBookmarkRecord } from "@/lib/storage/bookmarks";
-import { SUPABASE_URL } from "@/constants/config";
+import { MEDIA_URL, SITE_URL, SUPABASE_URL } from "@/constants/config";
 import type { Article, ArticleCard } from "@/types/domain";
 
 /**
@@ -139,24 +139,56 @@ describe("sizedImageUrl", () => {
     expect(host, "EXPO_PUBLIC_SUPABASE_URL must be set in mobile/.env").not.toBe("");
   });
 
-  it("routes a Supabase Storage object through the render endpoint at the asked-for width", () => {
-    const out = sizedImageUrl(storage, IMAGE_WIDTHS.thumb);
-    expect(out).toContain("/storage/v1/render/image/public/media/2026/hero.jpg");
-    expect(out).toContain("width=400");
-    // Default quality is now size-appropriate (see QUALITY_FOR in utils/images).
-    // Thumbnail width takes the lowest default because a 400 px image rendered
+  it("routes a Supabase Storage object through the site's image optimizer at the asked-for width", () => {
+    const out = sizedImageUrl(storage, IMAGE_WIDTHS.thumb)!;
+    const parsed = new URL(out);
+    expect(`${parsed.origin}${parsed.pathname}`).toBe(`${SITE_URL}/_next/image`);
+    expect(parsed.searchParams.get("url")).toBe(storage);
+    expect(parsed.searchParams.get("w")).toBe("384");
+    // Default quality is size-appropriate (see QUALITY_FOR in utils/images).
+    // Thumbnail width takes the lowest default because a 384 px image rendered
     // at ~88 px hides compression artefacts the eye could otherwise catch.
-    expect(out).toContain("quality=50");
+    expect(parsed.searchParams.get("q")).toBe("50");
   });
 
   it("honours an explicit quality override from the caller", () => {
-    const out = sizedImageUrl(storage, IMAGE_WIDTHS.thumb, 85);
-    expect(out).toContain("quality=85");
+    const out = new URL(sizedImageUrl(storage, IMAGE_WIDTHS.thumb, 85)!);
+    expect(out.searchParams.get("q")).toBe("85");
+  });
+
+  it("only asks for widths the site's optimizer allows", () => {
+    // The site's next.config.ts deviceSizes + Next's default imageSizes; any
+    // other width is refused with 400 and the image would not load.
+    const allowed = [16, 32, 48, 64, 96, 128, 256, 384, 360, 480, 640, 828, 1080, 1200, 1600, 1920];
+    for (const w of Object.values(IMAGE_WIDTHS)) expect(allowed).toContain(w);
+  });
+
+  it("resizes files on our media host, and only from our buckets", () => {
+    const media = `${MEDIA_URL}/media/2026/hero.jpg`;
+    const out = new URL(sizedImageUrl(media, IMAGE_WIDTHS.card)!);
+    expect(out.searchParams.get("url")).toBe(media);
+    expect(out.searchParams.get("w")).toBe("828");
+    const banner = `${MEDIA_URL}/chautari-banners/user_1/b.jpg`;
+    expect(new URL(sizedImageUrl(banner, IMAGE_WIDTHS.card)!).searchParams.get("url")).toBe(banner);
+    const other = `${MEDIA_URL}/somewhere/else.jpg`;
+    expect(sizedImageUrl(other, IMAGE_WIDTHS.card)).toBe(other);
+  });
+
+  it("leaves a URL Supabase already resized as it is", () => {
+    const rendered = `https://${host}/storage/v1/render/image/public/media/2026/hero.jpg?width=400`;
+    expect(sizedImageUrl(rendered, IMAGE_WIDTHS.card)).toBe(rendered);
+  });
+
+  it("asks for WebP on every image request", () => {
+    expect(imageSource("https://x/y.jpg")).toEqual({
+      uri: "https://x/y.jpg",
+      headers: { Accept: "image/webp,image/*;q=0.8" },
+    });
   });
 
   it("leaves a third-party hero untouched", () => {
     // Live stories carry heroes from i.guim.co.uk, ibb.co and foxnews; the
-    // render endpoint cannot resize what this project does not store.
+    // site resizes only the hosts it allows, so they are left alone.
     for (const foreign of [
       "https://i.guim.co.uk/img/media/abc/master/1000.jpg",
       "https://a57.foxnews.com/static/photo.jpg",
