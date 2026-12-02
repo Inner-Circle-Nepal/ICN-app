@@ -32,7 +32,7 @@ With the Supabase CLI, from this repo:
 
 ```bash
 npx supabase login
-npx supabase link --project-ref ahtorfmlyxpknjndeoqo
+npx supabase link --project-ref upetbmqcgkqiwaivyjeb   # production (Mumbai) since 2026-12-02
 npx supabase functions deploy send-breaking-push --no-verify-jwt
 npx supabase secrets set WEBHOOK_SECRET=<a long random string>
 ```
