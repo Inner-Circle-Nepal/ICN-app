@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { emitTabReselect, onTabReselect } from "@/lib/navigation/tabReselect";
+import {
+  AT_TOP_SLACK,
+  emitTabReselect,
+  onTabReselect,
+  reselectAction,
+} from "@/lib/navigation/tabReselect";
 
 describe("tab reselect", () => {
   it("tells only the listeners of the tab that was tapped again", () => {
@@ -27,5 +32,22 @@ describe("tab reselect", () => {
 
   it("does nothing for a tab nobody listens to", () => {
     expect(() => emitTabReselect("/settings")).not.toThrow();
+  });
+});
+
+describe("what a repeat tap does", () => {
+  it("scrolls back to the top from anywhere below it", () => {
+    expect(reselectAction(400, true)).toBe("top");
+    expect(reselectAction(400, false)).toBe("top");
+  });
+
+  it("refreshes when already at the top, if the screen can", () => {
+    expect(reselectAction(0, true)).toBe("refresh");
+    // A few points of bounce still count as the top.
+    expect(reselectAction(AT_TOP_SLACK, true)).toBe("refresh");
+  });
+
+  it("does nothing at the top of a screen with nothing to refresh", () => {
+    expect(reselectAction(0, false)).toBe("none");
   });
 });

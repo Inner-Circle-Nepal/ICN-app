@@ -29,3 +29,16 @@ export function onTabReselect(href: string, listener: Listener): () => void {
 export function emitTabReselect(href: string): void {
   for (const listener of [...(listeners.get(href) ?? [])]) listener();
 }
+
+/** How far down (points) a list must be before a repeat tap scrolls it up. */
+export const AT_TOP_SLACK = 8;
+
+/**
+ * What a repeat tap on a tab does: scroll back to the top, or, already
+ * there, refresh (when the screen has something to refresh), else nothing.
+ * The same rule as Home, minus its page-sized threshold.
+ */
+export function reselectAction(offsetY: number, canRefresh: boolean): "top" | "refresh" | "none" {
+  if (offsetY > AT_TOP_SLACK) return "top";
+  return canRefresh ? "refresh" : "none";
+}

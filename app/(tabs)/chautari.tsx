@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useRef } from "react";
+import { useTabReselectTop } from "@/lib/navigation/useTabReselectTop";
 import {
   ActivityIndicator,
   FlatList,
@@ -158,6 +159,14 @@ function ChautariLobby() {
       },
     });
 
+  /* Tapping Chautari again: back to the top, or refresh the list when already there. */
+  const listRef = useRef<FlatList<(typeof shownLive)[number]>>(null);
+  const onScroll = useTabReselectTop(
+    "/chautari",
+    () => listRef.current?.scrollToOffset({ offset: 0, animated: true }),
+    () => void rooms.refetch(),
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <Masthead palette={palette} />
@@ -169,6 +178,9 @@ function ChautariLobby() {
       />
 
       <FlatList
+        ref={listRef}
+        onScroll={onScroll}
+        scrollEventThrottle={64}
         data={shownLive}
         keyExtractor={(row) => row.key}
         contentContainerStyle={[

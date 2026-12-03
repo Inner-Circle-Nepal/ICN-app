@@ -250,6 +250,10 @@ function AppShell() {
             options={{ animation: "slide_from_right" }}
           />
           <Stack.Screen
+            name="blocked"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
             name="article/[slug]"
             options={{
               animation: "slide_from_right",

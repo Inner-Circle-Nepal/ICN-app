@@ -1,4 +1,5 @@
-import React, { memo, useMemo, useState } from "react";
+import React, { memo, useMemo, useRef, useState } from "react";
+import { useTabReselectTop } from "@/lib/navigation/useTabReselectTop";
 import {
   ActivityIndicator,
   FlatList,
@@ -113,6 +114,14 @@ export default function ExploreScreen() {
     ]);
   };
 
+  /* Tapping Explore again: back to the top, or refresh when already there. */
+  const listRef = useRef<FlatList<ArticleCardType>>(null);
+  const onScroll = useTabReselectTop(
+    "/explore",
+    () => listRef.current?.scrollToOffset({ offset: 0, animated: true }),
+    () => void handleRefresh(),
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <AppHeader
@@ -123,6 +132,9 @@ export default function ExploreScreen() {
       />
 
       <FlatList
+        ref={listRef}
+        onScroll={onScroll}
+        scrollEventThrottle={64}
         data={articles}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
