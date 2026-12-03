@@ -786,12 +786,20 @@ function ChautariRoomScreenActive() {
   }
 
   if (lapsed) {
+    // Ended after being live (opened late from a notification or a link) is
+    // not the same as a booking that never started: the server's start time
+    // tells them apart.
+    const wasLive = Boolean(roomDetails?.startedAt);
     return (
       <Shell onBack={goBack} onShare={null} title={title}>
         <EmptyState
           kicker="Room closed"
-          title="This room did not go ahead"
-          description="It was scheduled, but nobody started it, or it was cancelled."
+          title={wasLive ? "This conversation has ended" : "This room did not go ahead"}
+          description={
+            wasLive
+              ? "The room was live earlier and has now closed."
+              : "It was scheduled, but nobody started it, or it was cancelled."
+          }
           actionLabel="See all rooms"
           onAction={() => router.replace("/chautari")}
         />
