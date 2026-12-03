@@ -158,7 +158,9 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      "expo-status-bar",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false
