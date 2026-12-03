@@ -13,7 +13,7 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { allowScreenSleep, keepScreenOn } from "@/lib/keepAwake/module";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth, useUser } from "@clerk/clerk-expo";
+import { useAuth, useUser } from "@clerk/expo";
 import Svg, { Path } from "react-native-svg";
 
 import {

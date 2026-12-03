@@ -1,5 +1,6 @@
 import { CHAUTARI_API_URL } from "@/constants/config";
 import type { ChatMessage } from "@/features/chautari/chat";
+import { isClerkOffline } from "@/lib/auth/offline";
 
 /**
  * Talking to the Chautari endpoints on the website.
@@ -122,7 +123,16 @@ async function call<T>(
     ...(init.headers as Record<string, string> | undefined),
   };
   if (getToken) {
-    const token = await getToken();
+    let token: string | null;
+    try {
+      token = await getToken();
+    } catch (e) {
+      clearTimeout(timer);
+      if (isClerkOffline(e)) {
+        throw new ChautariError("offline", "Could not reach the newsroom. Check your connection.");
+      }
+      throw e;
+    }
     if (!token) {
       clearTimeout(timer);
       throw new ChautariError("not_signed_in", "Sign in to continue.", 401);

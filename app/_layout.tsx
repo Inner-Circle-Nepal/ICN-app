@@ -27,7 +27,7 @@ import { Archivo_500Medium } from "@expo-google-fonts/archivo/500Medium";
 import { Mukta_400Regular } from "@expo-google-fonts/mukta/400Regular";
 import { Mukta_500Medium } from "@expo-google-fonts/mukta/500Medium";
 
-import { ClerkProvider } from "@clerk/clerk-expo";
+import { ClerkProvider } from "@clerk/expo";
 
 import { registerLiveKitGlobals } from "@/lib/livekit/platform";
 import { CLERK_PUBLISHABLE_KEY, isClerkConfigured } from "@/constants/config";

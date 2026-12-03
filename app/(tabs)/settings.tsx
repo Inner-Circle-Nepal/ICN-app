@@ -16,7 +16,7 @@ import {
 import Svg, { Path } from "react-native-svg";
 import { Controller, useForm } from "react-hook-form";
 import { useRouter } from "expo-router";
-import { useAuth, useUser } from "@clerk/clerk-expo";
+import { useAuth, useUser } from "@clerk/expo";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Constants from "expo-constants";

@@ -22,7 +22,7 @@ vi.mock("@/lib/livekit/backgroundAudio", () => ({
   stopBackgroundAudio: h.bgStop,
 }));
 
-vi.mock("@clerk/clerk-expo", () => ({
+vi.mock("@clerk/expo", () => ({
   useAuth: () => ({ isSignedIn: true, getToken: async () => "t" }),
   useUser: () => ({ user: { fullName: "Asha" } }),
 }));

@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { Redirect, useRouter } from "expo-router";
-import { useSignIn, useSignUp, useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
+import { useSignIn, useSignUp } from "@clerk/expo/legacy";
 import Svg, { Path } from "react-native-svg";
 import * as Crypto from "expo-crypto";
 

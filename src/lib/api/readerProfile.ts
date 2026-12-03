@@ -1,6 +1,7 @@
 import { SITE_URL } from "@/constants/config";
 import { reportBody, type ReportReasonId, type ReportTarget } from "@/features/reports/reasons";
 import type { GetToken } from "./chautari";
+import { isClerkOffline } from "@/lib/auth/offline";
 
 /**
  * Reader profile + follow API client.
@@ -112,7 +113,16 @@ async function call<T>(
 
   let headers: Record<string, string> = { "content-type": "application/json" };
   if (getToken) {
-    const token = await getToken();
+    let token: string | null;
+    try {
+      token = await getToken();
+    } catch (e) {
+      clearTimeout(timer);
+      if (isClerkOffline(e)) {
+        throw new ReaderApiError("offline", "Could not reach the newsroom. Check your connection.");
+      }
+      throw e;
+    }
     if (token) {
       headers = { ...headers, authorization: `Bearer ${token}` };
     } else if (!optionalAuth) {

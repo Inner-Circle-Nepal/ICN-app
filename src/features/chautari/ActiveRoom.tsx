@@ -7,7 +7,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
 import { useMyProfile } from "@/features/profile/useMyProfile";
 import { isClerkConfigured } from "@/constants/config";
 import { startBackgroundAudio, stopBackgroundAudio } from "@/lib/livekit/backgroundAudio";

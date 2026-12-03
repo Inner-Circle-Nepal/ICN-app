@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@clerk/clerk-expo": "^2.20.1",
+    "@clerk/expo": "^4.18.0",
     "@config-plugins/react-native-webrtc": "^15.0.2",
     "@expo-google-fonts/archivo": "^0.4.2",
     "@expo-google-fonts/mukta": "^0.4.1",
