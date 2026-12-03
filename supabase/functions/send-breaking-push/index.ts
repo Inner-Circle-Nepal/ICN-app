@@ -17,9 +17,10 @@
 // Secrets (Supabase dashboard → Edge Functions → Secrets):
 //   WEBHOOK_SECRET      shared with the webhook's `x-webhook-secret` header
 //   EXPO_ACCESS_TOKEN   optional; only if "enhanced push security" is on
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+// SUPABASE_URL and SUPABASE_SECRET_KEYS are provided automatically (see _shared/serviceKey.ts).
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { serviceKey } from "../_shared/serviceKey.ts";
 import { type ArticleRecord, audiences, storyMessage } from "./plan.ts";
 
 type WebhookPayload = {
@@ -103,7 +104,7 @@ Deno.serve(async (req) => {
 
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    serviceKey((name) => Deno.env.get(name)),
     { auth: { persistSession: false } },
   );
 

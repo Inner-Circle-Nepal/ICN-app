@@ -20,6 +20,7 @@
 //   EXPO_ACCESS_TOKEN   optional
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import { serviceKey } from "../_shared/serviceKey.ts";
 
 type RoomRecord = {
   id: string;
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
 
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    serviceKey((name) => Deno.env.get(name)),
     { auth: { persistSession: false } },
   );
 
