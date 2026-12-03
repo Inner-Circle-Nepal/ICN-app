@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   FlatList,
   Linking,
@@ -947,6 +948,8 @@ function ChautariRoomScreenActive() {
       />
 
       <FlatList
+        /* Dimmed while reconnecting: who is speaking may no longer be true. */
+        style={room.phase === "reconnecting" ? styles.stale : undefined}
         data={listenerRows}
         keyExtractor={(r) => r.key}
         numColumns={LISTENER_COLUMNS}
@@ -1328,20 +1331,52 @@ function LiveChyron({
   inRoom: number;
   palette: ThemePalette;
 }) {
+  const reconnecting = phase === "reconnecting";
+
+  /*
+   * Screen readers hear the change, not just see it: losing the room and
+   * getting it back are both worth interrupting for. The previous phase is
+   * kept so "Reconnected" is said only after an actual reconnect.
+   */
+  const previous = useRef(phase);
+  useEffect(() => {
+    if (phase === previous.current) return;
+    if (phase === "reconnecting") {
+      AccessibilityInfo.announceForAccessibility("Connection lost. Reconnecting to the room.");
+    } else if (phase === "connected" && previous.current === "reconnecting") {
+      AccessibilityInfo.announceForAccessibility("Reconnected.");
+    }
+    previous.current = phase;
+  }, [phase]);
+
   const parts: string[] = [];
   if (phase === "connected") parts.push("LIVE");
-  else if (phase === "reconnecting") parts.push("RECONNECTING");
+  else if (reconnecting) parts.push("Reconnecting…");
   else if (phase === "requesting") parts.push("CHECKING ACCESS");
   else parts.push("CONNECTING");
 
-  if (onAir) parts.push(`on air ${onAir}`);
+  if (onAir && !reconnecting) parts.push(`on air ${onAir}`);
   if (phase === "connected" && inRoom > 0) parts.push(`${inRoom} in the room`);
 
+  /*
+   * Reconnecting turns the whole strip amber with a spinner in place of the
+   * red dot: the one line a reader is already looking at, changed so it
+   * can't be mistaken for LIVE. The audio has stopped; the screen must say so.
+   */
   return (
-    <View style={[styles.chyron, { backgroundColor: palette.ink }]}>
-      <View style={[styles.chyronDot, { backgroundColor: palette.red }]} />
+    <View
+      style={[
+        styles.chyron,
+        { backgroundColor: reconnecting ? palette.caution : palette.ink },
+      ]}
+    >
+      {reconnecting ? (
+        <ActivityIndicator size="small" color={palette.onCaution} style={styles.chyronSpinner} />
+      ) : (
+        <View style={[styles.chyronDot, { backgroundColor: palette.red }]} />
+      )}
       <Text
-        style={[styles.chyronText, { color: palette.paper }]}
+        style={[styles.chyronText, { color: reconnecting ? palette.onCaution : palette.paper }]}
         numberOfLines={1}
       >
         {parts.join(" · ")}
@@ -1453,6 +1488,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chyronDot: { width: 7, height: 7, borderRadius: 3.5 },
+  // The small spinner is ~20 pt; scaled down to sit where the 7 pt dot does.
+  chyronSpinner: { marginHorizontal: -4, transform: [{ scale: 0.7 }] },
   chyronText: {
     flex: 1,
     fontFamily: fontFamilies.sansMedium,
@@ -1462,6 +1499,7 @@ const styles = StyleSheet.create({
   },
 
   body: { paddingHorizontal: spacing.gutter, paddingTop: 18, paddingBottom: 30 },
+  stale: { opacity: 0.5 },
 
   // Bleeds to the screen edges past the list's side padding.
   banner: {

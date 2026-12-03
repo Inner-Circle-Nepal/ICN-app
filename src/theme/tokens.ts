@@ -42,6 +42,10 @@ export interface ThemePalette {
   red: string;
   marketUp: string;
   data: string;
+  /** A temporary problem the reader should notice (Chautari reconnecting). */
+  caution: string;
+  /** Text and icons on `caution`. */
+  onCaution: string;
 }
 
 export const lightPalette: ThemePalette = {
@@ -56,6 +60,8 @@ export const lightPalette: ThemePalette = {
   red: brandColors.icn700,
   marketUp: brandColors.marketUp,
   data: "#1f5fa8",
+  caution: "#e3a21a",
+  onCaution: "#14130f",
 };
 
 export const darkPalette: ThemePalette = {
@@ -70,6 +76,8 @@ export const darkPalette: ThemePalette = {
   red: brandColors.icn700,
   marketUp: brandColors.marketUp,
   data: "#4a8fd8",
+  caution: "#e3a21a",
+  onCaution: "#14130f",
 };
 
 const fallbackSerif = Platform.select({

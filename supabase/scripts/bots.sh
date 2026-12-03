@@ -12,7 +12,7 @@
 #   npm run bots -- staff                            local newsroom login staff@local.test / staff1234 (superadmin)
 #   npm run bots -- join <slug> [bot…]               bots sit in a live room as listeners until Ctrl-C (default: all)
 #   npm run bots -- stage <slug> <username> [off]    bring a reader on stage as a speaker, as if the host approved them (or back to listening)
-#   npm run bots -- speak <slug> <bot>               a bot speaks (a looping melody) until Ctrl-C; also prints how loud others are (unreliable locally)
+#   npm run bots -- speak <slug> <bot> [static]      a bot speaks (a looping melody, or low static) until Ctrl-C; also prints how loud others are (unreliable locally)
 #   npm run bots -- sweep                            every minute until Ctrl-C, run the site's unattended-room check (closes live rooms with no host or moderator in them for 5 min; the droplet's cron does this in production)
 #
 #   Invite-only rooms (the room must be live; join from the phone first to see the request arrive):
@@ -335,7 +335,8 @@ on conflict (room_id, clerk_user_id) do update set role = excluded.role, left_at
 SQL
     node "$here/livekit-stage.mjs" "$lk" "$who" "$on" "$SITE_ENV" && echo "@${2#@} is now a $role" ;;
   speak)
-    [ $# -eq 2 ] || usage
+    [ $# -eq 2 ] || [ $# -eq 3 ] || usage
+    [ "${3:-}" = static ] && export BOT_SOUND=static
     slug=$1; id=$(bot_id "$2")
     lk=$(db -tA -v slug="$slug" <<<"select livekit_room from public.chautari_rooms where slug = :'slug' and status = 'live';")
     [ -n "$lk" ] || { echo "No live room called $slug." >&2; exit 1; }
