@@ -19,8 +19,14 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 60 * 1000,
       gcTime: DAY_MS,
-      retry: 2,
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 6000),
+      /*
+       * One automatic retry, a second later, then the screen says what went
+       * wrong and offers Try again (pull-to-refresh too). More retries only
+       * kept an offline reader watching a spinner. The Supabase client does
+       * not retry on its own (`db: { retry: false }` in supabase.ts).
+       */
+      retry: 1,
+      retryDelay: 1000,
       refetchOnReconnect: true,
     },
   },
