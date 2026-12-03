@@ -10,6 +10,7 @@ import {
   type RemoteParticipant,
 } from "livekit-client";
 import { ChautariError, requestJoin, type GetToken, type RoomRole } from "@/lib/api/chautari";
+import { onNetworkChange } from "@/lib/network/module";
 import { CHAT_TOPIC, decodeChatPacket, type ChatPacket } from "./chat";
 import { EFFECT_TOPIC, decodeEffectPacket, type EffectPacket } from "./effects";
 import { GIFT_TOPIC, decodeGiftPacket, type GiftPacket } from "./gifts";
@@ -258,6 +259,17 @@ function endReasonFrom(reason?: DisconnectReason): EndReason {
     case DisconnectReason.STATE_MISMATCH:
     case DisconnectReason.SERVER_SHUTDOWN:
       return "connection_lost";
+    /*
+     * No reason at all is LiveKit giving up on its own reconnect attempts
+     * (livekit-client 2.23: "could not recover connection after 10 attempts",
+     * about 45 s of retrying), seen with the phone offline. Every ending the
+     * server decides arrives with a reason, so this one never means the room
+     * closed. It used to read "This conversation has ended" with no way back
+     * while the room was still live. If the room did end meanwhile, Try
+     * again's join request says so (`room_ended`).
+     */
+    case undefined:
+      return "connection_lost";
     default:
       return "unknown";
   }
@@ -282,6 +294,46 @@ function micFailureMessage(error: unknown): { message: string; blocked: boolean 
     default:
       return { message: "Your microphone could not be turned on.", blocked: false };
   }
+}
+
+/**
+ * How long a reader who lost their connection is kept "reconnecting" before
+ * the app stops and shows Connection lost with Try again. Counted from the
+ * first sign of trouble, whoever noticed it (LiveKit or the phone's network).
+ *
+ * LiveKit's own retrying can't be the clock: it gave up after ~45 s with the
+ * phone offline, but kept going for minutes when its message channel came
+ * back and the audio couldn't. Readers in a tunnel or a lift deserve longer
+ * than 45 s; after 5 minutes they have probably put the phone down, and
+ * joining them back in would be a surprise.
+ */
+export const REJOIN_WINDOW_MS = 5 * 60_000;
+
+/**
+ * Pauses between the app's own rejoin attempts while the phone seems online;
+ * the last one repeats. The first attempt is immediate, and one is made at
+ * once whenever the phone's network comes back.
+ *
+ * Backing off, not a fixed 5 s: every attempt asks the site for a join token,
+ * and the site allows 60 per reader per 10 minutes (`chautari-token`). Every
+ * 5 s for 5 minutes is ~60 on its own, and the reader would end on "Too many
+ * join attempts". This schedule is at most ~17 in the window.
+ */
+export const REJOIN_DELAYS_MS = [2_000, 5_000, 10_000, 20_000] as const;
+
+function rejoinDelay(failures: number): number {
+  return REJOIN_DELAYS_MS[Math.min(failures, REJOIN_DELAYS_MS.length) - 1] ?? REJOIN_DELAYS_MS[0];
+}
+
+/**
+ * A join that failed without the server deciding anything: no answer, a
+ * timeout, a server error, or LiveKit's own connect failing. Worth trying
+ * again. Refusals (`room_ended`, `removed_from_room`, ...) are answers, and
+ * are shown as they are.
+ */
+function isTransientJoinFailure(e: unknown): boolean {
+  if (!(e instanceof ChautariError)) return true;
+  return e.reason === "offline" || e.reason === "timeout" || e.status >= 500;
 }
 
 export function useChautariRoom(
@@ -426,19 +478,94 @@ export function useChautariRoom(
     await audioSession.stop();
   }, []);
 
-  const connect = useCallback(() => {
+  /*
+   * Losing the connection and getting back in.
+   *
+   * `lostSince` is when trouble was first noticed; `deadline` fires
+   * REJOIN_WINDOW_MS later and gives up if the reader is still
+   * reconnecting. When LiveKit stops retrying first, the app rejoins by
+   * itself (a fresh token and a new Room, as Try again would), every
+   * REJOIN_DELAYS_MS (backing off) while the phone has a network, and at once when it gets
+   * one back. Everything here is cleared on success, leave, retry and unmount.
+   */
+  const lostSince = useRef<number | null>(null);
+  const deadline = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rejoinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Failed rejoin attempts since the connection was lost; sets the next pause. */
+  const rejoinFailures = useRef(0);
+  /** The phone's last reported network; true until told otherwise. */
+  const online = useRef(true);
+  /** `join(true)`, reachable from timers without a circular dependency. */
+  const rejoinRef = useRef<() => void>(() => {});
+
+  const clearLost = useCallback(() => {
+    lostSince.current = null;
+    rejoinFailures.current = 0;
+    if (deadline.current) clearTimeout(deadline.current);
+    if (rejoinTimer.current) clearTimeout(rejoinTimer.current);
+    deadline.current = null;
+    rejoinTimer.current = null;
+  }, []);
+
+  const giveUp = useCallback(() => {
+    clearLost();
+    void teardown();
+    setEndReason("connection_lost");
+    setPhaseSafely("ended");
+    membersRef.current = [];
+    setMembers([]);
+    setMicEnabled(false);
+  }, [clearLost, teardown, setPhaseSafely]);
+
+  const markLost = useCallback(() => {
+    if (lostSince.current !== null) return;
+    lostSince.current = Date.now();
+    deadline.current = setTimeout(() => {
+      deadline.current = null;
+      if (phaseRef.current === "reconnecting") giveUp();
+    }, REJOIN_WINDOW_MS);
+  }, [giveUp]);
+
+  const scheduleRejoin = useCallback((delayMs: number) => {
+    if (rejoinTimer.current) clearTimeout(rejoinTimer.current);
+    rejoinTimer.current = setTimeout(() => {
+      rejoinTimer.current = null;
+      if (phaseRef.current !== "reconnecting") return;
+      // Offline: the network listener calls back the moment it returns.
+      if (!online.current) return;
+      rejoinRef.current();
+    }, delayMs);
+  }, []);
+
+  /** LiveKit has given up on a connection the app still wants back. */
+  const beginRejoin = useCallback(() => {
+    markLost();
+    setPhaseSafely("reconnecting");
+    setMicEnabled(false);
+    // Members stay on screen: the room is very likely still going.
+    void teardown().then(() => scheduleRejoin(0));
+  }, [markLost, teardown, scheduleRejoin, setPhaseSafely]);
+
+  const join = useCallback((rejoin: boolean) => {
     const current = phaseRef.current;
-    if (current === "connecting" || current === "connected" || current === "requesting") return;
+    if (rejoin) {
+      if (current !== "reconnecting") return;
+    } else if (current === "connecting" || current === "connected" || current === "requesting") {
+      return;
+    }
 
     /*
      * Reachable from "idle", "left", "ended" and "error" — every one of them
      * a deliberate act by the reader, never an effect firing on its own.
      */
     const mine = ++generation.current;
-    setError(null);
-    setEndReason(null);
     closingUnattended.current = false;
-    setPhaseSafely("requesting");
+    if (!rejoin) {
+      clearLost();
+      setError(null);
+      setEndReason(null);
+      setPhaseSafely("requesting");
+    }
 
     void (async () => {
       try {
@@ -459,13 +586,21 @@ export function useChautariRoom(
         setCanPublish(grant.canPublish);
         // The server's own name for this room. Display only.
         if (grant.room) setIdentity(grant.room);
-        setPhaseSafely("connecting");
+        if (!rejoin) setPhaseSafely("connecting");
 
         // Must precede connect: the OS audio route is configured here, and
         // on Android a missing session means no sound at all.
         await audioSession.start();
         if (mine !== generation.current) return;
 
+        /*
+         * Set once `room.connect` resolves. LiveKit also reports a connect
+         * that fails as a disconnect (`JOIN_FAILURE`), during the attempt;
+         * taken as an ending, it cleared the rejoin and showed "This
+         * conversation has ended" while the room was live. A failed attempt
+         * belongs to the catch below, which knows whether to retry.
+         */
+        let established = false;
         const room = new Room({
           // Audio only — there is no video anywhere in this product.
           adaptiveStream: false,
@@ -523,11 +658,27 @@ export function useChautariRoom(
             setMicEnabled(room.localParticipant.isMicrophoneEnabled);
             syncMembers(room);
           })
+          /*
+           * LiveKit reconnects in two ways and names them differently: a quick
+           * resume that only redials the server (`SignalReconnecting`) and a
+           * full rejoin (`Reconnecting`). Listening only to the second left a
+           * reader with dead audio and a LIVE label for the whole time a
+           * resume was being retried, up to LiveKit giving up (~45 s). Both
+           * end in `Reconnected` or `Disconnected`.
+           */
+          .on(RoomEvent.SignalReconnecting, () => {
+            if (mine !== generation.current) return;
+            markLost();
+            setPhaseSafely("reconnecting");
+          })
           .on(RoomEvent.Reconnecting, () => {
-            if (mine === generation.current) setPhaseSafely("reconnecting");
+            if (mine !== generation.current) return;
+            markLost();
+            setPhaseSafely("reconnecting");
           })
           .on(RoomEvent.Reconnected, () => {
             if (mine !== generation.current) return;
+            clearLost();
             setPhaseSafely("connected");
             syncMembers(room);
           })
@@ -538,7 +689,14 @@ export function useChautariRoom(
              * It is not an ending worth a screen — the user already knows.
              */
             if (reason === DisconnectReason.CLIENT_INITIATED) return;
+            if (!established) return;
             const ended = endReasonFrom(reason);
+            /* Not an ending: keep trying, up to REJOIN_WINDOW_MS. */
+            if (ended === "connection_lost") {
+              beginRejoin();
+              return;
+            }
+            clearLost();
             setEndReason(ended === "host_ended" && closingUnattended.current ? "unattended" : ended);
             setPhaseSafely("ended");
             membersRef.current = [];
@@ -547,16 +705,25 @@ export function useChautariRoom(
           });
 
         await room.connect(grant.url, grant.token);
+        established = true;
         if (mine !== generation.current) {
           await room.disconnect();
           return;
         }
 
+        clearLost();
         setPhaseSafely("connected");
         setCanPublish(Boolean(room.localParticipant.permissions?.canPublish) || grant.canPublish);
         syncMembers(room);
       } catch (e) {
         if (mine !== generation.current) return;
+        if (rejoin && isTransientJoinFailure(e)) {
+          void teardown();
+          rejoinFailures.current += 1;
+          scheduleRejoin(rejoinDelay(rejoinFailures.current));
+          return;
+        }
+        clearLost();
         const message =
           e instanceof ChautariError
             ? e.message
@@ -567,7 +734,18 @@ export function useChautariRoom(
         void teardown();
       }
     })();
-  }, [slug, syncMembers, teardown, setPhaseSafely]);
+  }, [
+    slug,
+    syncMembers,
+    teardown,
+    setPhaseSafely,
+    clearLost,
+    markLost,
+    beginRejoin,
+    scheduleRejoin,
+  ]);
+
+  const connect = useCallback(() => join(false), [join]);
 
   /** Explicit connect, used by `retry` without making `connect` self-referential. */
   const connectRef = useRef(connect);
@@ -585,9 +763,11 @@ export function useChautariRoom(
     getTokenRef.current = getToken;
     displayNameRef.current = displayName;
     connectRef.current = connect;
+    rejoinRef.current = () => join(true);
   });
 
   const leave = useCallback(() => {
+    clearLost();
     void teardown();
     /* "left", not "idle" — see the guard note above `phaseRef`. */
     setPhaseSafely("left");
@@ -597,7 +777,7 @@ export function useChautariRoom(
     setMicBlocked(false);
     setRole(null);
     setCanPublish(false);
-  }, [teardown, setPhaseSafely]);
+  }, [teardown, setPhaseSafely, clearLost]);
 
   const toggleMic = useCallback(() => {
     const room = roomRef.current;
@@ -631,16 +811,58 @@ export function useChautariRoom(
   }, []);
 
   const retry = useCallback(() => {
+    clearLost();
     void teardown().then(() => {
       setError(null);
       setEndReason(null);
       setPhaseSafely("idle");
       connectRef.current();
     });
-  }, [teardown, setPhaseSafely]);
+  }, [teardown, setPhaseSafely, clearLost]);
 
   /* Never leave a connection, or a microphone, running past the screen. */
-  useEffect(() => () => void teardown(), [teardown]);
+  useEffect(
+    () => () => {
+      clearLost();
+      void teardown();
+    },
+    [teardown, clearLost],
+  );
+
+  /*
+   * The phone's own network, so a reader who drops off Wi-Fi sees
+   * RECONNECTING at once instead of after LiveKit's ~15 s check-in timeout
+   * (fixed in LiveKit's server, not configurable). Display and timing only:
+   * LiveKit still does the reconnecting. Builds without `expo-network` report
+   * nothing and keep LiveKit's timing.
+   */
+  useEffect(
+    () =>
+      onNetworkChange((isOnline) => {
+        online.current = isOnline;
+        const current = phaseRef.current;
+        if (!isOnline) {
+          if (current === "connected") {
+            markLost();
+            setPhaseSafely("reconnecting");
+          }
+          return;
+        }
+        if (current !== "reconnecting") return;
+        const room = roomRef.current;
+        if (room?.state === ConnectionState.Connected) {
+          // Back before LiveKit noticed anything.
+          clearLost();
+          setPhaseSafely("connected");
+          syncMembers(room);
+        } else if (!room) {
+          // Between the app's own attempts: try now rather than wait.
+          scheduleRejoin(0);
+        }
+        // Otherwise LiveKit is mid-reconnect; let it finish.
+      }),
+    [markLost, clearLost, scheduleRejoin, syncMembers, setPhaseSafely],
+  );
 
   const onChatPacket = useCallback((listener: (packet: ChatPacket) => void) => {
     const listeners = chatListeners.current;

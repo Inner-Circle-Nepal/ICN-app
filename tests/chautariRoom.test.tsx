@@ -62,14 +62,23 @@ const h = vi.hoisted(() => {
   class FakeRoom {
     static instances: FakeRoom[] = [];
     static connectShouldThrow: Error | null = null;
+    /** LiveKit reports a failed connect as a disconnect too, during the attempt. */
+    static connectFailureReason: number | null = null;
 
     handlers = new Map<string, Handler[]>();
     localParticipant: FakeParticipant;
     remoteParticipants = new Map<string, FakeParticipant>();
     connect = vi.fn(async () => {
-      if (FakeRoom.connectShouldThrow) throw FakeRoom.connectShouldThrow;
+      if (FakeRoom.connectShouldThrow) {
+        if (FakeRoom.connectFailureReason !== null) {
+          this.emit("disconnected", FakeRoom.connectFailureReason);
+        }
+        throw FakeRoom.connectShouldThrow;
+      }
     });
     disconnect = vi.fn(async () => {});
+    /** LiveKit's connection state; only "connected" is ever read. */
+    state = "connected";
     removeAllListeners = vi.fn(() => {
       this.handlers.clear();
     });
@@ -110,6 +119,7 @@ const h = vi.hoisted(() => {
       ParticipantPermissionsChanged: "participantPermissionsChanged",
       ParticipantMetadataChanged: "participantMetadataChanged",
       ParticipantAttributesChanged: "participantAttributesChanged",
+      SignalReconnecting: "signalReconnecting",
       Reconnecting: "reconnecting",
       Reconnected: "reconnected",
       Disconnected: "disconnected",
@@ -123,6 +133,7 @@ const h = vi.hoisted(() => {
       ROOM_DELETED: 5,
       STATE_MISMATCH: 6,
       SIGNAL_CLOSE: 9,
+      JOIN_FAILURE: 7,
       ROOM_CLOSED: 10,
     },
     /* Mirrors livekit-client's own mapping closely enough to drive the branches. */
@@ -160,6 +171,15 @@ vi.mock("livekit-client", () => ({
   ConnectionState: { Disconnected: "disconnected", Connected: "connected" },
 }));
 
+/* The phone's network, driven by the tests through `net(online)`. */
+const netListeners = vi.hoisted(() => new Set<(online: boolean) => void>());
+vi.mock("@/lib/network/module", () => ({
+  onNetworkChange: (listener: (online: boolean) => void) => {
+    netListeners.add(listener);
+    return () => netListeners.delete(listener);
+  },
+}));
+
 /* Reaches react-native and SecureStore; the room only forwards its headers. */
 vi.mock("@/features/chautari/joinContext", () => ({
   joinContextHeaders: async () => ({ "x-icn-platform": "android" }),
@@ -173,6 +193,8 @@ vi.mock("@/lib/api/chautari", async (importOriginal) => {
 
 import {
   END_MESSAGES,
+  REJOIN_DELAYS_MS,
+  REJOIN_WINDOW_MS,
   useChautariRoom,
   type ChautariRoomState,
 } from "@/features/chautari/useChautariRoom";
@@ -236,6 +258,7 @@ beforeEach(() => {
   latest = null;
   FakeRoom.instances = [];
   FakeRoom.connectShouldThrow = null;
+  FakeRoom.connectFailureReason = null;
   requestJoin.mockReset();
   requestJoin.mockResolvedValue(grant());
   audioStart.mockClear();
@@ -244,6 +267,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
+  netListeners.clear();
 });
 
 /* ------------------------------------------------------------------- tests */
@@ -643,9 +668,10 @@ describe("how a room ends", () => {
     await unmount();
   });
 
-  it("calls a dropped signal a lost connection, not an ending", async () => {
+  it("treats a dropped signal as a lost connection to recover, not an ending", async () => {
     await endWith(DisconnectReason.SIGNAL_CLOSE);
-    expect(state().endReason).toBe("connection_lost");
+    expect(state().phase).toBe("reconnecting");
+    expect(state().endReason).toBeNull();
     await unmount();
   });
 
@@ -670,8 +696,20 @@ describe("how a room ends", () => {
     await unmount();
   });
 
-  it("falls back to unknown when LiveKit gives no reason", async () => {
+  /*
+   * No reason is LiveKit giving up after its own reconnect attempts (seen with
+   * the phone offline): the room is most likely still live, so this must offer
+   * a way back, never say the conversation ended.
+   */
+  it("treats LiveKit giving up without a reason as a lost connection", async () => {
     await endWith(undefined);
+    expect(state().phase).toBe("reconnecting");
+    expect(END_MESSAGES.connection_lost.title).not.toMatch(/ended/i);
+    await unmount();
+  });
+
+  it("falls back to unknown for a reason it does not recognise", async () => {
+    await endWith(DisconnectReason.UNKNOWN_REASON);
     expect(state().endReason).toBe("unknown");
     await unmount();
   });
@@ -694,6 +732,13 @@ describe("how a room ends", () => {
     const room = FakeRoom.instances[0];
 
     await act(async () => room.emit(RoomEvent.Reconnecting));
+    expect(state().phase).toBe("reconnecting");
+
+    await act(async () => room.emit(RoomEvent.Reconnected));
+    expect(state().phase).toBe("connected");
+
+    /* A quick resume (signal only) is announced differently, and must show too. */
+    await act(async () => room.emit(RoomEvent.SignalReconnecting));
     expect(state().phase).toBe("reconnecting");
 
     await act(async () => room.emit(RoomEvent.Reconnected));
@@ -1028,6 +1073,200 @@ describe("the microphone", () => {
     await flush();
 
     expect(state().micError).toBeNull();
+    await unmount();
+  });
+});
+
+/* ------------------------------------------------- losing the connection */
+
+describe("losing the connection", () => {
+  const net = (online: boolean) =>
+    act(async () => {
+      netListeners.forEach((listener) => listener(online));
+    });
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  async function connected() {
+    vi.useFakeTimers();
+    await mount();
+    await act(async () => state().connect());
+    await advance(0);
+    expect(state().phase).toBe("connected");
+    return FakeRoom.instances[0];
+  }
+
+  it("shows reconnecting the moment the phone loses its network", async () => {
+    await connected();
+    await net(false);
+    expect(state().phase).toBe("reconnecting");
+    await unmount();
+  });
+
+  it("goes back to connected if the network returns before LiveKit noticed", async () => {
+    await connected();
+    await net(false);
+    await net(true);
+    expect(state().phase).toBe("connected");
+    expect(requestJoin).toHaveBeenCalledTimes(1);
+    await unmount();
+  });
+
+  it("rejoins by itself when LiveKit gives up, without an ending screen", async () => {
+    const first = await connected();
+    await act(async () => first.emit(RoomEvent.Reconnecting));
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    expect(state().phase).toBe("reconnecting");
+    await advance(0);
+    expect(requestJoin).toHaveBeenCalledTimes(2);
+    expect(FakeRoom.instances).toHaveLength(2);
+    expect(state().phase).toBe("connected");
+    await unmount();
+  });
+
+  it("keeps trying while the join fails for lack of network", async () => {
+    const first = await connected();
+    requestJoin.mockRejectedValue(new ChautariError("offline", "Could not reach the newsroom."));
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await advance(0);
+    expect(requestJoin).toHaveBeenCalledTimes(2);
+    expect(state().phase).toBe("reconnecting");
+
+    await advance(REJOIN_DELAYS_MS[0]);
+    expect(requestJoin).toHaveBeenCalledTimes(3);
+
+    requestJoin.mockResolvedValue(grant());
+    await advance(REJOIN_DELAYS_MS[1]);
+    expect(state().phase).toBe("connected");
+    await unmount();
+  });
+
+  it("keeps trying when LiveKit can't reach its server during a rejoin", async () => {
+    const first = await connected();
+    FakeRoom.connectShouldThrow = new Error("could not establish signal connection");
+    FakeRoom.connectFailureReason = DisconnectReason.JOIN_FAILURE;
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await advance(0);
+    expect(FakeRoom.instances).toHaveLength(2);
+    expect(state().phase).toBe("reconnecting");
+
+    await advance(REJOIN_DELAYS_MS[0]);
+    expect(FakeRoom.instances).toHaveLength(3);
+    expect(state().phase).toBe("reconnecting");
+
+    FakeRoom.connectShouldThrow = null;
+    await advance(REJOIN_DELAYS_MS[1]);
+    expect(state().phase).toBe("connected");
+    await unmount();
+  });
+
+  it("shows a first join that LiveKit can't reach as an error, not an ending", async () => {
+    vi.useFakeTimers();
+    FakeRoom.connectShouldThrow = new Error("could not establish signal connection");
+    FakeRoom.connectFailureReason = DisconnectReason.JOIN_FAILURE;
+    await mount();
+    await act(async () => state().connect());
+    await advance(0);
+    expect(state().phase).toBe("error");
+    expect(state().endReason).toBeNull();
+    await unmount();
+  });
+
+  it("backs off, staying well inside the site's 60 join tokens per 10 minutes", async () => {
+    const first = await connected();
+    requestJoin.mockRejectedValue(new ChautariError("offline", "Could not reach the newsroom."));
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await advance(REJOIN_WINDOW_MS);
+    expect(state().phase).toBe("ended");
+    const attempts = requestJoin.mock.calls.length - 1;
+    expect(attempts).toBeGreaterThan(5);
+    expect(attempts).toBeLessThanOrEqual(20);
+    await unmount();
+  });
+
+  it("waits for the network instead of trying while the phone is offline", async () => {
+    const first = await connected();
+    await net(false);
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await advance(REJOIN_DELAYS_MS[1] * 3);
+    expect(requestJoin).toHaveBeenCalledTimes(1);
+    expect(state().phase).toBe("reconnecting");
+
+    await net(true);
+    await advance(0);
+    expect(requestJoin).toHaveBeenCalledTimes(2);
+    expect(state().phase).toBe("connected");
+    await unmount();
+  });
+
+  it("stops after five minutes and offers Try again", async () => {
+    const first = await connected();
+    requestJoin.mockRejectedValue(new ChautariError("offline", "Could not reach the newsroom."));
+    await act(async () => first.emit(RoomEvent.Reconnecting));
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await advance(REJOIN_WINDOW_MS - 1_000);
+    expect(state().phase).toBe("reconnecting");
+    await advance(1_000);
+    expect(state().phase).toBe("ended");
+    expect(state().endReason).toBe("connection_lost");
+
+    const calls = requestJoin.mock.calls.length;
+    await advance(REJOIN_DELAYS_MS[3] * 2);
+    expect(requestJoin).toHaveBeenCalledTimes(calls);
+    await unmount();
+  });
+
+  it("stops after five minutes even if LiveKit is still retrying", async () => {
+    const first = await connected();
+    await act(async () => first.emit(RoomEvent.SignalReconnecting));
+    await advance(REJOIN_WINDOW_MS);
+    expect(state().phase).toBe("ended");
+    expect(state().endReason).toBe("connection_lost");
+    await unmount();
+  });
+
+  it("counts the five minutes from the first sign of trouble", async () => {
+    const first = await connected();
+    await act(async () => first.emit(RoomEvent.Reconnecting));
+    await advance(REJOIN_WINDOW_MS / 2);
+    await act(async () => first.emit(RoomEvent.Reconnected));
+    expect(state().phase).toBe("connected");
+    // A fresh drop gets a fresh five minutes.
+    await act(async () => first.emit(RoomEvent.Reconnecting));
+    await advance(REJOIN_WINDOW_MS - 1_000);
+    expect(state().phase).toBe("reconnecting");
+    await unmount();
+  });
+
+  it("shows a refusal during a rejoin as it is", async () => {
+    const first = await connected();
+    requestJoin.mockRejectedValue(new ChautariError("room_ended", "This room has ended.", 409));
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await advance(0);
+    expect(state().phase).toBe("error");
+    expect(state().errorReason).toBe("room_ended");
+    await advance(REJOIN_WINDOW_MS);
+    expect(requestJoin).toHaveBeenCalledTimes(2);
+    await unmount();
+  });
+
+  it("does not rejoin after the reader leaves", async () => {
+    const first = await connected();
+    await act(async () => first.emit(RoomEvent.Disconnected, undefined));
+    await act(async () => state().leave());
+    await advance(REJOIN_WINDOW_MS);
+    expect(state().phase).toBe("left");
+    expect(requestJoin).toHaveBeenCalledTimes(1);
+    await unmount();
+  });
+
+  it("still ends at once when the host closes the room", async () => {
+    const first = await connected();
+    await act(async () => first.emit(RoomEvent.Disconnected, DisconnectReason.ROOM_DELETED));
+    expect(state().phase).toBe("ended");
+    expect(state().endReason).toBe("host_ended");
     await unmount();
   });
 });

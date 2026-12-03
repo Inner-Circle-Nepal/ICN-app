@@ -82,6 +82,10 @@ const FRAME = RATE / 100; // 10 ms frames, as WebRTC expects
 // C major arpeggio, a quarter second per note, looping: never silent, easy to follow.
 const NOTES = [261.63, 329.63, 392.0, 523.25, 392.0, 329.63];
 const NOTE_SAMPLES = RATE / 4;
+// BOT_SOUND=static: quiet, softened noise instead, for long tests where a tune grates.
+// Still continuous, so a gap is still easy to hear.
+const STATIC = process.env.BOT_SOUND === "static";
+let smooth = 0;
 
 const r = new Room();
 try {
@@ -97,7 +101,9 @@ await r.localParticipant.publishTrack(
   track,
   new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }),
 );
-console.log(`${bot.name} is speaking (a looping melody). Press Ctrl-C to leave.`);
+console.log(
+  `${bot.name} is speaking (${STATIC ? "low static" : "a looping melody"}). Press Ctrl-C to leave.`,
+);
 
 let stopped = false;
 let n = 0;
@@ -105,6 +111,12 @@ let n = 0;
   while (!stopped) {
     const data = new Int16Array(FRAME);
     for (let i = 0; i < FRAME; i++, n++) {
+      if (STATIC) {
+        // White noise through a one-pole low-pass: a soft hiss, not a harsh one.
+        smooth += 0.15 * ((Math.random() * 2 - 1) - smooth);
+        data[i] = Math.round(smooth * 2500);
+        continue;
+      }
       const freq = NOTES[Math.floor(n / NOTE_SAMPLES) % NOTES.length];
       const t = n / RATE;
       data[i] = Math.round(Math.sin(2 * Math.PI * freq * t) * 6000);

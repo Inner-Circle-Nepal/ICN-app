@@ -244,21 +244,33 @@ export function RoomControls({
             }}
             accessibilityRole="button"
             accessibilityLabel={
-              micEnabled ? "Mute your microphone" : "Unmute your microphone"
+              micEnabled
+                ? connected
+                  ? "Mute your microphone"
+                  : "Mute your microphone. Reconnecting: your voice isn't reaching the room"
+                : "Unmute your microphone"
             }
             accessibilityState={{ selected: micEnabled }}
             style={({ pressed }) => [
               styles.round,
-              {
-                borderColor: palette.ink,
-                backgroundColor: micEnabled ? palette.ink : "transparent",
-              },
+              /*
+               * A live mic while reconnecting is amber: the speaker may keep
+               * talking, but nobody hears them until the room is back.
+               */
+              micEnabled && !connected
+                ? { borderColor: palette.caution, backgroundColor: palette.caution }
+                : {
+                    borderColor: palette.ink,
+                    backgroundColor: micEnabled ? palette.ink : "transparent",
+                  },
               pressed && styles.pressed,
             ]}
           >
             <MicIcon
               size={24}
-              color={micEnabled ? palette.paper : palette.ink}
+              color={
+                micEnabled ? (connected ? palette.paper : palette.onCaution) : palette.ink
+              }
               off={!micEnabled}
             />
           </Pressable>
