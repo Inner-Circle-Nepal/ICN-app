@@ -50,9 +50,13 @@ import { fontFamilies, spacing } from "@/theme/tokens";
 import { clockIn } from "@/utils/format";
 import { AppHeader } from "@/components/AppHeader";
 import { SectionRule } from "@/components/SectionRule";
+import { ErrorMessage } from "@/components/ErrorMessage";
 import { NewsletterBox } from "@/components/NewsletterBox";
 import { Logo } from "@/components/Logo";
 import type { LanguagePreference, ThemePreference } from "@/types/domain";
+
+/** The four alert switches in Settings. */
+type AlertSwitch = "breaking" | "allNews" | "chautari" | "reminders";
 
 /**
  * The way into the reader account, from the screen people look for it on.
@@ -196,6 +200,11 @@ export default function SettingsScreen() {
   const [reminderStatusMessage, setReminderStatusMessage] = useState<
     string | null
   >(null);
+  /* A switch that could not be turned off (offline): it stays on and says why. */
+  const [alertsError, setAlertsError] = useState<{
+    which: AlertSwitch;
+    message: string;
+  } | null>(null);
   const [cacheCleared, setCacheCleared] = useState(false);
   const [tipSubmitted, setTipSubmitted] = useState(false);
   const [tipError, setTipError] = useState<string | null>(null);
@@ -282,8 +291,18 @@ export default function SettingsScreen() {
     void setStoredEdition(slug);
   };
 
+  /*
+   * The alert switches move the moment they're tapped; the requests behind
+   * them (permission, push address, the server) can take a second or two.
+   * Each handler then sets the real outcome, flipping the switch back with a
+   * reason if it didn't happen. Taps on a switch whose request is still out
+   * are ignored, so one tap is one request.
+   */
+  const switchesInFlight = useRef(new Set<AlertSwitch>());
+
   const handleToggleNotifications = async (nextValue: boolean) => {
     setNotifStatusMessage(null);
+    setAlertsError(null);
     markNotificationsInteracted();
     if (nextValue) {
       const res = await enablePushNotifications();
@@ -300,7 +319,12 @@ export default function SettingsScreen() {
     } else {
       // Breaking news only: Chautari alerts and reminders keep their own
       // switches and the phone stays registered for them.
-      await disablePushNotifications();
+      const res = await disablePushNotifications();
+      if (res.error) {
+        setNotificationsEnabled(true);
+        setAlertsError({ which: "breaking", message: res.error });
+        return;
+      }
       setNotificationsEnabled(false);
       setNotifStatusMessage("Breaking-news alerts paused.");
     }
@@ -308,6 +332,7 @@ export default function SettingsScreen() {
 
   const handleToggleAllNews = async (nextValue: boolean) => {
     setAllNewsStatusMessage(null);
+    setAlertsError(null);
     markNotificationsInteracted();
     if (nextValue) {
       const res = await enableAllNewsPush();
@@ -320,7 +345,12 @@ export default function SettingsScreen() {
       );
     } else {
       // The breaking switch keeps its own setting and applies again.
-      await disableAllNewsPush();
+      const res = await disableAllNewsPush();
+      if (res.error) {
+        setAllNewsEnabled(true);
+        setAlertsError({ which: "allNews", message: res.error });
+        return;
+      }
       setAllNewsEnabled(false);
       setAllNewsStatusMessage(
         notificationsEnabled
@@ -332,6 +362,7 @@ export default function SettingsScreen() {
 
   const handleToggleChautari = async (nextValue: boolean) => {
     setChautariStatusMessage(null);
+    setAlertsError(null);
     markNotificationsInteracted();
     if (nextValue) {
       const res = await enableChautariPush();
@@ -343,7 +374,12 @@ export default function SettingsScreen() {
             : "Notification permission was not granted."),
       );
     } else {
-      await disableChautariPush();
+      const res = await disableChautariPush();
+      if (res.error) {
+        setChautariEnabled(true);
+        setAlertsError({ which: "chautari", message: res.error });
+        return;
+      }
       setChautariEnabled(false);
       setChautariStatusMessage("Chautari alerts paused.");
     }
@@ -351,6 +387,7 @@ export default function SettingsScreen() {
 
   const handleToggleReminders = async (nextValue: boolean) => {
     setReminderStatusMessage(null);
+    setAlertsError(null);
     markNotificationsInteracted();
     if (nextValue) {
       const res = await enableReminderPush();
@@ -362,9 +399,39 @@ export default function SettingsScreen() {
             : "Notification permission was not granted."),
       );
     } else {
-      await disableReminderPush();
+      const res = await disableReminderPush();
+      if (res.error) {
+        setReminderEnabled(true);
+        setAlertsError({ which: "reminders", message: res.error });
+        return;
+      }
       setReminderEnabled(false);
       setReminderStatusMessage("Reminders paused.");
+    }
+  };
+
+  const shownSwitch: Record<AlertSwitch, (value: boolean) => void> = {
+    breaking: setNotificationsEnabled,
+    allNews: setAllNewsEnabled,
+    chautari: setChautariEnabled,
+    reminders: setReminderEnabled,
+  };
+  const applySwitch: Record<AlertSwitch, (next: boolean) => Promise<void>> = {
+    breaking: handleToggleNotifications,
+    allNews: handleToggleAllNews,
+    chautari: handleToggleChautari,
+    reminders: handleToggleReminders,
+  };
+  const toggleAlert = async (which: AlertSwitch, nextValue: boolean) => {
+    if (switchesInFlight.current.has(which)) return;
+    switchesInFlight.current.add(which);
+    shownSwitch[which](nextValue);
+    try {
+      await applySwitch[which](nextValue);
+    } catch {
+      shownSwitch[which](!nextValue);
+    } finally {
+      switchesInFlight.current.delete(which);
     }
   };
 
@@ -687,11 +754,14 @@ export default function SettingsScreen() {
                   {notifStatusMessage}
                 </Text>
               ) : null}
+              {alertsError?.which === "breaking" ? (
+                <ErrorMessage compact message={alertsError.message} style={styles.alertsError} />
+              ) : null}
             </View>
             <Switch
               value={notificationsEnabled || allNewsEnabled}
               disabled={allNewsEnabled}
-              onValueChange={(val) => void handleToggleNotifications(val)}
+              onValueChange={(val) => void toggleAlert("breaking", val)}
               trackColor={{ false: palette.rule2, true: palette.ink }}
               thumbColor={palette.paper}
             />
@@ -711,10 +781,13 @@ export default function SettingsScreen() {
                   {allNewsStatusMessage}
                 </Text>
               ) : null}
+              {alertsError?.which === "allNews" ? (
+                <ErrorMessage compact message={alertsError.message} style={styles.alertsError} />
+              ) : null}
             </View>
             <Switch
               value={allNewsEnabled}
-              onValueChange={(val) => void handleToggleAllNews(val)}
+              onValueChange={(val) => void toggleAlert("allNews", val)}
               trackColor={{ false: palette.rule2, true: palette.ink }}
               thumbColor={palette.paper}
             />
@@ -735,10 +808,13 @@ export default function SettingsScreen() {
                   {chautariStatusMessage}
                 </Text>
               ) : null}
+              {alertsError?.which === "chautari" ? (
+                <ErrorMessage compact message={alertsError.message} style={styles.alertsError} />
+              ) : null}
             </View>
             <Switch
               value={chautariEnabled}
-              onValueChange={(val) => void handleToggleChautari(val)}
+              onValueChange={(val) => void toggleAlert("chautari", val)}
               trackColor={{ false: palette.rule2, true: palette.ink }}
               thumbColor={palette.paper}
             />
@@ -758,10 +834,13 @@ export default function SettingsScreen() {
                   {reminderStatusMessage}
                 </Text>
               ) : null}
+              {alertsError?.which === "reminders" ? (
+                <ErrorMessage compact message={alertsError.message} style={styles.alertsError} />
+              ) : null}
             </View>
             <Switch
               value={reminderEnabled}
-              onValueChange={(val) => void handleToggleReminders(val)}
+              onValueChange={(val) => void toggleAlert("reminders", val)}
               trackColor={{ false: palette.rule2, true: palette.ink }}
               thumbColor={palette.paper}
             />
@@ -1217,6 +1296,7 @@ const styles = StyleSheet.create({
   switchTextCol: {
     flex: 1,
   },
+  alertsError: { marginTop: 8 },
   notifFeedback: {
     fontFamily: fontFamilies.sansRegular,
     fontSize: 12,
