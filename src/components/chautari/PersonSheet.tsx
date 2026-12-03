@@ -6,6 +6,7 @@ import type { ModerationAction } from "@/lib/api/chautari";
 import type { RoomMember } from "@/features/chautari/useChautariRoom";
 import { useProfile } from "@/features/profile/useProfile";
 import {
+  followErrorText,
   useFollowMutation,
   useFollowStatus,
   useUnfollowMutation,
@@ -18,6 +19,7 @@ import { ReportForm } from "./ReportForm";
 import { Avatar } from "./Avatar";
 import { BottomSheet } from "./BottomSheet";
 import { FollowAlertPrompt } from "@/components/FollowAlertPrompt";
+import { ErrorMessage } from "@/components/ErrorMessage";
 
 /**
  * Everything you can do about one person in a Chautari room.
@@ -83,6 +85,7 @@ export function PersonSheet({
   const status = statusQuery.data ?? null;
   const following = status?.is_following ?? false;
   const followBusy = follow.isPending || unfollow.isPending;
+  const followError = followErrorText(follow.error ?? unfollow.error);
   const bio = profileQuery.data?.bio ?? null;
 
   const stageRows: Row[] = member.canPublish
@@ -187,6 +190,8 @@ export function PersonSheet({
                   <Pressable
                     onPress={() => {
                       void Haptics.selectionAsync().catch(() => {});
+                      follow.reset();
+                      unfollow.reset();
                       if (following) unfollow.mutate(member.username!);
                       else
                         follow.mutate(member.username!, {
@@ -239,6 +244,10 @@ export function PersonSheet({
               </View>
             ) : null}
 
+            {member.username && followError ? (
+              <ErrorMessage compact message={followError} style={styles.followError} />
+            ) : null}
+
             {hostRows.length > 0 ? (
               <View style={[styles.rows, { borderTopColor: palette.rule }]}>
                 {hostRows.map((r) => (
@@ -278,6 +287,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   buttons: { flexDirection: "row", gap: 10, marginTop: 18 },
+  followError: { marginTop: 10 },
   button: {
     flex: 1,
     minHeight: 44,

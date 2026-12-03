@@ -25,6 +25,7 @@ import { ArticleCard } from "@/components/ArticleCard";
 import { ForexWidget } from "@/components/ForexWidget";
 import { NepseBoard } from "@/components/NepseBoard";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/ErrorState";
 import type { ArticleCard as ArticleCardType } from "@/types/domain";
 
 /**
@@ -144,6 +145,13 @@ export default function ExploreScreen() {
             <View style={styles.loaderWrap}>
               <ActivityIndicator color={palette.ink} />
             </View>
+          ) : articlesQuery.isError ? (
+            // Failed, not empty: "No stories yet" would be untrue offline.
+            <ErrorState
+              title="Unable to load this section"
+              message="Please check your connection and try again."
+              onRetry={() => void articlesQuery.refetch()}
+            />
           ) : (
             <EmptyState
               kicker={
