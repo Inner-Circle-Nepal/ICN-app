@@ -13,7 +13,7 @@ vi.mock("@/constants/config", () => ({
   CHAUTARI_API_URL: "https://api.test",
 }));
 
-import { isClerkOffline } from "@/lib/auth/offline";
+import { isClerkOffline, isClerkUnreachable } from "@/lib/auth/offline";
 import { getMyProfile } from "@/lib/api/readerProfile";
 import { startRoom } from "@/lib/api/chautari";
 
@@ -57,5 +57,25 @@ describe("a session token that can't be read offline", () => {
     };
     await expect(getMyProfile(broken)).rejects.toThrow("boom");
     await expect(startRoom(broken, "room")).rejects.toThrow("boom");
+  });
+});
+
+describe("isClerkUnreachable", () => {
+  it("treats clerk-js network failures as a connection problem", () => {
+    expect(isClerkUnreachable({ code: "network_error", message: "Network request failed while offline" })).toBe(true);
+    expect(isClerkUnreachable({ code: "clerk_offline" })).toBe(true);
+    expect(
+      isClerkUnreachable(new Error('ClerkJS: Network error at "https://clerk.icn.news/v1/client" - TypeError: Network request failed. Please try again.')),
+    ).toBe(true);
+    expect(isClerkUnreachable(new TypeError("Network request failed"))).toBe(true);
+  });
+
+  it("leaves Clerk's own refusals to be shown as Clerk words them", () => {
+    expect(
+      isClerkUnreachable({ errors: [{ code: "form_identifier_not_found", message: "Couldn't find your account." }] }),
+    ).toBe(false);
+    expect(isClerkUnreachable({ errors: [{ code: "too_many_requests" }], message: "Network error" })).toBe(false);
+    expect(isClerkUnreachable(new Error("boom"))).toBe(false);
+    expect(isClerkUnreachable(null)).toBe(false);
   });
 });

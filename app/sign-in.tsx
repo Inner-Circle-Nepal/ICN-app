@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { Redirect, useRouter } from "expo-router";
-import { useAuth } from "@clerk/expo";
+import { useAuth, useClerk } from "@clerk/expo";
 import { useSignIn, useSignUp } from "@clerk/expo/legacy";
 import Svg, { Path } from "react-native-svg";
 import * as Crypto from "expo-crypto";
@@ -24,6 +24,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getMyProfile } from "@/lib/api/readerProfile";
 import { myProfileKey } from "@/features/profile/useMyProfile";
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { isClerkUnreachable } from "@/lib/auth/offline";
 
 /**
  * Reader sign-in, for Chautari.
@@ -69,6 +70,7 @@ function SignInScreenActive() {
   const router = useRouter();
   const { palette } = useTheme();
   const { isSignedIn, getToken } = useAuth();
+  const clerk = useClerk();
   const { signIn, setActive: setSignInActive, isLoaded: signInLoaded } = useSignIn();
   const { signUp, setActive: setSignUpActive, isLoaded: signUpLoaded } = useSignUp();
   const queryClient = useQueryClient();
@@ -123,6 +125,29 @@ function SignInScreenActive() {
   };
 
   /**
+   * Starts a code sign-in, clearing a session left behind on this phone first
+   * if Clerk says there is one.
+   *
+   * A sign-out that never reached Clerk (the phone was offline) leaves the
+   * app signed out while Clerk still holds the session for this install, and
+   * every new sign-in is refused with `session_exists` ("You're already
+   * signed in"). This screen only shows while the app is signed out, so that
+   * session is stale: end it and start again, rather than strand the reader.
+   *
+   * Goes through `clerk.client` rather than the hook's `signIn`, because
+   * signing out replaces the client and the hook's copy would be the old one.
+   */
+  const startSignIn = async (address: string) => {
+    try {
+      await clerk.client!.signIn.create({ identifier: address, strategy: "email_code" });
+    } catch (e) {
+      if (!isSessionExists(e)) throw e;
+      await clerk.signOut();
+      await clerk.client!.signIn.create({ identifier: address, strategy: "email_code" });
+    }
+  };
+
+  /**
    * Clerk reports an unknown address as a sign-in failure, so a first-time
    * reader is moved to sign-up rather than shown an error they cannot act on.
    * Only that failure: any other (too many codes asked for, the network, a
@@ -139,7 +164,7 @@ function SignInScreenActive() {
     setError(null);
 
     try {
-      await signIn!.create({ identifier: address, strategy: "email_code" });
+      await startSignIn(address);
       setIsNewAccount(false);
       setStage("code");
     } catch (signInError) {
@@ -148,8 +173,9 @@ function SignInScreenActive() {
         return;
       }
       try {
-        await signUp!.create({ emailAddress: address });
-        await signUp!.prepareEmailAddressVerification({ strategy: "email_code" });
+        const signUpNow = clerk.client!.signUp;
+        await signUpNow.create({ emailAddress: address });
+        await signUpNow.prepareEmailAddressVerification({ strategy: "email_code" });
         setIsNewAccount(true);
         setStage("code");
       } catch (e) {
@@ -394,8 +420,14 @@ function isUnknownAddress(e: unknown): boolean {
   return clerkErrorCodes(e).includes("form_identifier_not_found");
 }
 
+/** Clerk still holds a session on this phone that the app no longer shows. */
+function isSessionExists(e: unknown): boolean {
+  return clerkErrorCodes(e).includes("session_exists");
+}
+
 /** Clerk's errors are structured; show the first message, not a stack. */
 function readableClerkError(e: unknown, fallback: string): string {
+  if (isClerkUnreachable(e)) return "Can't connect. Check your internet and try again.";
   const errs = (e as { errors?: { longMessage?: string; message?: string }[] })?.errors;
   return errs?.[0]?.longMessage || errs?.[0]?.message || fallback;
 }
