@@ -1,7 +1,7 @@
 import React from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import Svg, { Path } from "react-native-svg";

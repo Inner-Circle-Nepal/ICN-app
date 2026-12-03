@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useUser } from "@clerk/clerk-expo";
+import { useUser } from "@clerk/expo";
 import Svg, { Path } from "react-native-svg";
 
 import { EarningsSection } from "@/components/chautari/EarningsSection";

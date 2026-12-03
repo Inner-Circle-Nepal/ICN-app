@@ -77,6 +77,8 @@ export type PushNotificationState = {
   enabled: boolean;
   deviceToken: string | null;
   statusNote: string | null;
+  /** Turning it off failed; the switch stays on. */
+  error?: string;
 };
 
 export async function getPushNotificationState(): Promise<PushNotificationState> {
@@ -165,9 +167,12 @@ async function permissionGranted(): Promise<boolean> {
 async function registerWithOptIns(token: string): Promise<boolean> {
   const optIns = await storedOptIns();
   const ok = await registerPushToken(token, optIns.breaking);
-  if (optIns.allNews) await setAllNewsPushPreference(token, true);
-  if (optIns.chautari) await setChautariPushPreference(token, true);
-  if (optIns.reminders) await setReminderPushPreference(token, true);
+  // The row exists now; the opt-ins are independent, so set them together.
+  await Promise.all([
+    optIns.allNews ? setAllNewsPushPreference(token, true) : null,
+    optIns.chautari ? setChautariPushPreference(token, true) : null,
+    optIns.reminders ? setReminderPushPreference(token, true) : null,
+  ]);
   if (ok) emitPushTokenRegistered(token);
   return ok;
 }
@@ -191,39 +196,42 @@ async function ensureRegistered(): Promise<PushNotificationState> {
   if (!N) return UNSUPPORTED;
 
   if (Platform.OS === "android") {
-    await N.setNotificationChannelAsync("breaking-news", {
-      name: "Breaking news",
-      description: "Significant breaking news alerts from Inner Circle Nepal",
-      /*
-       * AndroidImportance.HIGH === 6 in expo-notifications 58. Reached
-       * through the resolved module rather than a namespace import, which
-       * also sidesteps the `import/namespace` false positive the previous
-       * form needed silencing for.
-       */
-      importance: N.AndroidImportance.HIGH,
-      lightColor: brandColors.icn700,
-      vibrationPattern: [0, 200, 120, 200],
-    });
-    await N.setNotificationChannelAsync("news", {
-      name: "All news",
-      description: "Every new story from Inner Circle Nepal",
-      importance: N.AndroidImportance.DEFAULT,
-      lightColor: brandColors.icn700,
-    });
-    await N.setNotificationChannelAsync("chautari-live", {
-      name: "Chautari: people you follow",
-      description: "When someone you follow goes live, or invites you to a room",
-      importance: N.AndroidImportance.HIGH,
-      lightColor: brandColors.icn700,
-      vibrationPattern: [0, 150, 100, 150],
-    });
-    await N.setNotificationChannelAsync("reminders", {
-      name: "Reminders",
-      description: "Occasional nudges to come back to the newsroom",
-      importance: N.AndroidImportance.LOW,
-      lightColor: brandColors.icn700,
-      vibrationPattern: [0, 100],
-    });
+    // Four independent local calls: made together.
+    await Promise.all([
+      N.setNotificationChannelAsync("breaking-news", {
+        name: "Breaking news",
+        description: "Significant breaking news alerts from Inner Circle Nepal",
+        /*
+         * AndroidImportance.HIGH === 6 in expo-notifications 58. Reached
+         * through the resolved module rather than a namespace import, which
+         * also sidesteps the `import/namespace` false positive the previous
+         * form needed silencing for.
+         */
+        importance: N.AndroidImportance.HIGH,
+        lightColor: brandColors.icn700,
+        vibrationPattern: [0, 200, 120, 200],
+      }),
+      N.setNotificationChannelAsync("news", {
+        name: "All news",
+        description: "Every new story from Inner Circle Nepal",
+        importance: N.AndroidImportance.DEFAULT,
+        lightColor: brandColors.icn700,
+      }),
+      N.setNotificationChannelAsync("chautari-live", {
+        name: "Chautari: people you follow",
+        description: "When someone you follow goes live, or invites you to a room",
+        importance: N.AndroidImportance.HIGH,
+        lightColor: brandColors.icn700,
+        vibrationPattern: [0, 150, 100, 150],
+      }),
+      N.setNotificationChannelAsync("reminders", {
+        name: "Reminders",
+        description: "Occasional nudges to come back to the newsroom",
+        importance: N.AndroidImportance.LOW,
+        lightColor: brandColors.icn700,
+        vibrationPattern: [0, 100],
+      }),
+    ]);
   }
 
   const current = await N.getPermissionsAsync();
@@ -275,12 +283,42 @@ async function ensureRegistered(): Promise<PushNotificationState> {
   return { permission: "granted", enabled: true, deviceToken: token, statusNote };
 }
 
-/** Remove this phone's registration once nothing on it wants alerts. */
+/**
+ * Remove this phone's registration once nothing on it wants alerts.
+ *
+ * The push address is forgotten only once the server has removed it. If the
+ * phone forgot it first, nothing would ever try again: the next launch sees
+ * no alerts on and does nothing. (By then every opt-in on the row is off, so
+ * a row left behind sends nothing.)
+ */
 async function unregisterIfUnused(): Promise<void> {
   if ((await storedOptIns()).any) return;
   const token = await getSecurePushToken();
-  if (token) await unregisterPushToken(token);
+  if (token && !(await unregisterPushToken(token))) return;
   await clearSecurePushToken();
+}
+
+/** Shown under a switch that could not be turned off. */
+export const ALERTS_OFF_FAILED =
+  "Can't connect. Turning alerts off needs the internet. Try again when you're online.";
+
+/**
+ * Turn one kind of alert off: the server first, then this phone.
+ *
+ * Settings must never say "off" while the server still sends. A failed
+ * request (offline, or the database refusing) changes nothing and returns
+ * false; the switch stays on and says why. Before 2026-12-03 the phone
+ * stored "off" first and ignored the server's answer.
+ */
+async function turnOff(
+  setStored: (enabled: boolean) => Promise<void>,
+  setOnServer: (token: string, enabled: boolean) => Promise<boolean>,
+): Promise<boolean> {
+  const token = await getSecurePushToken();
+  if (token && !(await setOnServer(token, false))) return false;
+  await setStored(false);
+  await unregisterIfUnused();
+  return true;
 }
 
 /** Breaking news on: the Settings switch and the soft-ask nudge. */
@@ -292,13 +330,11 @@ export async function enablePushNotifications(): Promise<PushNotificationState> 
 }
 
 export async function disablePushNotifications(): Promise<PushNotificationState> {
-  await setStoredNotificationsPref(false);
-  const token = await getSecurePushToken();
-  if (token) await setBreakingPushPreference(token, false);
-  await unregisterIfUnused();
-
+  const done = await turnOff(setStoredNotificationsPref, setBreakingPushPreference);
   const state = await getPushNotificationState();
-  return { ...state, enabled: false, statusNote: null };
+  return done
+    ? { ...state, enabled: false, statusNote: null }
+    : { ...state, enabled: true, statusNote: null, error: ALERTS_OFF_FAILED };
 }
 
 /**
@@ -309,6 +345,8 @@ export async function disablePushNotifications(): Promise<PushNotificationState>
 export type AllNewsPushState = {
   enabled: boolean;
   statusNote: string | null;
+  /** Turning it off failed; the switch stays on. */
+  error?: string;
 };
 
 export async function getAllNewsPushState(): Promise<AllNewsPushState> {
@@ -331,10 +369,9 @@ export async function enableAllNewsPush(): Promise<AllNewsPushState> {
 }
 
 export async function disableAllNewsPush(): Promise<AllNewsPushState> {
-  await setStoredAllNewsNotificationsPref(false);
-  const token = await getSecurePushToken();
-  if (token) await setAllNewsPushPreference(token, false);
-  await unregisterIfUnused();
+  if (!(await turnOff(setStoredAllNewsNotificationsPref, setAllNewsPushPreference))) {
+    return { enabled: true, statusNote: null, error: ALERTS_OFF_FAILED };
+  }
   return { enabled: false, statusNote: null };
 }
 
@@ -347,6 +384,8 @@ export async function disableAllNewsPush(): Promise<AllNewsPushState> {
 export type ChautariPushState = {
   enabled: boolean;
   statusNote: string | null;
+  /** Turning it off failed; the switch stays on. */
+  error?: string;
 };
 
 export async function getChautariPushState(): Promise<ChautariPushState> {
@@ -369,10 +408,9 @@ export async function enableChautariPush(): Promise<ChautariPushState> {
 }
 
 export async function disableChautariPush(): Promise<ChautariPushState> {
-  await setStoredChautariNotificationsPref(false);
-  const token = await getSecurePushToken();
-  if (token) await setChautariPushPreference(token, false);
-  await unregisterIfUnused();
+  if (!(await turnOff(setStoredChautariNotificationsPref, setChautariPushPreference))) {
+    return { enabled: true, statusNote: null, error: ALERTS_OFF_FAILED };
+  }
   return { enabled: false, statusNote: null };
 }
 
@@ -384,6 +422,8 @@ export async function disableChautariPush(): Promise<ChautariPushState> {
 export type ReminderPushState = {
   enabled: boolean;
   statusNote: string | null;
+  /** Turning it off failed; the switch stays on. */
+  error?: string;
 };
 
 export async function getReminderPushState(): Promise<ReminderPushState> {
@@ -405,10 +445,9 @@ export async function enableReminderPush(): Promise<ReminderPushState> {
 }
 
 export async function disableReminderPush(): Promise<ReminderPushState> {
-  await setStoredReminderNotificationsPref(false);
-  const token = await getSecurePushToken();
-  if (token) await setReminderPushPreference(token, false);
-  await unregisterIfUnused();
+  if (!(await turnOff(setStoredReminderNotificationsPref, setReminderPushPreference))) {
+    return { enabled: true, statusNote: null, error: ALERTS_OFF_FAILED };
+  }
   return { enabled: false, statusNote: null };
 }
 

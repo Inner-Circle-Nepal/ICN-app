@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth, useUser } from "@clerk/clerk-expo";
+import { useAuth, useUser } from "@clerk/expo";
 import * as ImagePicker from "expo-image-picker";
 import Svg, { Path } from "react-native-svg";
 
@@ -35,6 +35,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies, spacing } from "@/theme/tokens";
 import { ReaderApiError } from "@/lib/api/readerProfile";
+import { canReachSite } from "@/lib/api/reachability";
 import { useToast } from "@/components/Toast";
 import { ErrorMessage } from "@/components/ErrorMessage";
 
@@ -289,10 +290,20 @@ function ProfileScreenActive() {
       cancelLabel: "Stay signed in",
       confirmLabel: "Sign out",
       // This phone stops getting the reader's follow alerts first, while
-      // there is still a session to prove who is asking.
-      onConfirm: () => {
+      // there is still a session to prove who is asking. Never offline: the
+      // session would end only on the phone (Clerk keeps it) and the phone
+      // would stay linked to the reader's alerts.
+      onConfirm: async () => {
+        setError(null);
         setLeaving(true);
         setConfirm(null); // the page itself shows the spinner now
+        if (!(await canReachSite())) {
+          setLeaving(false);
+          setError(
+            "Can't connect. Signing out needs the internet, so this phone stops getting your alerts. Try again when you're online.",
+          );
+          return;
+        }
         return releasePushToken(getToken)
           .then(() => signOut())
           .then(
@@ -320,10 +331,16 @@ function ProfileScreenActive() {
       cancelLabel: "Keep my account",
       confirmLabel: "Delete account",
       destructive: true,
-      onConfirm: () => {
+      onConfirm: async () => {
         setError(null);
         setLeaving(true);
         setConfirm(null); // the page itself shows the spinner now
+        // Same rule as signing out: never half-done offline.
+        if (!(await canReachSite())) {
+          setLeaving(false);
+          setError("Can't connect. Deleting your account needs the internet. Try again when you're online.");
+          return;
+        }
         return releasePushToken(getToken)
           .then(() => user.delete())
           .then(() => signOut())

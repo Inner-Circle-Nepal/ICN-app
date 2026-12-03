@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
 
 import type { GetToken } from "@/lib/api/chautari";
 import { linkPushToken, unlinkPushToken } from "@/lib/api/readerProfile";

@@ -129,6 +129,13 @@ export function getPublicSupabase(): SupabaseClient | null {
     global: {
       fetch: fetchWithTimeout,
     },
+    /*
+     * supabase-js 2.1xx retries a failed read itself (3 times, waiting 1, 2
+     * and 4 s), under TanStack Query's own retries: offline, a screen spun for
+     * 20-25 s before showing its error. Retrying is decided in one place, the
+     * query client (`src/lib/query/queryClient.ts`).
+     */
+    db: { retry: false },
   });
 
   return cachedClient;

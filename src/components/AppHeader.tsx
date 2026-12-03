@@ -13,7 +13,7 @@ import { spacing } from "@/theme/tokens";
 import { Logo } from "./Logo";
 import { CategoryChip } from "./CategoryChip";
 import { isClerkConfigured } from "@/constants/config";
-import { useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
 
 /**
  * The reader's account: their profile when signed in, sign-in otherwise.

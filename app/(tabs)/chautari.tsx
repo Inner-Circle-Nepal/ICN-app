@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useAuth, useUser } from "@clerk/clerk-expo";
+import { useAuth, useUser } from "@clerk/expo";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,6 +24,7 @@ import { fontFamilies, spacing, type ThemePalette } from "@/theme/tokens";
 import { Avatar } from "@/components/chautari/Avatar";
 import { LiveRoomCard, UpcomingRail } from "@/components/chautari/LobbyCards";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorMessage } from "@/components/ErrorMessage";
 import { useMyProfile } from "@/features/profile/useMyProfile";
 
 /**
@@ -139,6 +140,11 @@ function ChautariLobby() {
   // Rooms going live animate in; ended ones stay a moment to animate out.
   const shownLive = useEnterExitList(rooms.data ? live : undefined, roomKey, HOLD_MS);
   const nowNpt = useNowClock();
+  /*
+   * The list failed: say so, never "nothing live". With no list yet there is
+   * nothing to show; with an older one, it stays up under the error.
+   */
+  const unreachable = rooms.isError && !rooms.data;
 
   const openRoom = (room: DiscoverRoom) =>
     router.push({
@@ -155,7 +161,12 @@ function ChautariLobby() {
   return (
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <Masthead palette={palette} />
-      <OnAirChyron count={live.length} now={nowNpt} palette={palette} />
+      <OnAirChyron
+        count={live.length}
+        unreachable={unreachable}
+        now={nowNpt}
+        palette={palette}
+      />
 
       <FlatList
         data={shownLive}
@@ -174,6 +185,13 @@ function ChautariLobby() {
         ListHeaderComponent={
           <View>
             <SignedInBar palette={palette} />
+            {rooms.isError && !rooms.isFetching ? (
+              <ErrorMessage
+                message="Can't reach Chautari. Check your connection and try again."
+                action={{ label: "Try again", onPress: () => void rooms.refetch() }}
+                style={styles.listError}
+              />
+            ) : null}
             {live.length > 0 ? (
               <SectionHeader
                 left="On air now"
@@ -189,7 +207,11 @@ function ChautariLobby() {
           </EnterExit>
         )}
         ListEmptyComponent={
-          <EmptyFallback isLoading={rooms.isLoading} palette={palette} />
+          <EmptyFallback
+            isLoading={rooms.isLoading}
+            unreachable={unreachable}
+            palette={palette}
+          />
         }
         ListFooterComponent={<UpcomingRail rooms={scheduled} onPress={openRoom} />}
       />
@@ -204,11 +226,20 @@ function ChautariLobby() {
 /**
  * What sits under the schedule when no one is on air: an invitation to host.
  *
- * A failed room list shows the same invitation rather than a connection
- * error: to a reader, both mean "nothing is live", and pull-to-refresh
- * still retries.
+ * Only when the list really came back empty. A list that failed to load
+ * shows the connection error above instead (decided 2026-12-03: "nothing on
+ * air" while offline told readers nobody was live when we didn't know).
  */
-function EmptyFallback({ isLoading, palette }: { isLoading: boolean; palette: ThemePalette }) {
+function EmptyFallback({
+  isLoading,
+  unreachable,
+  palette,
+}: {
+  isLoading: boolean;
+  unreachable: boolean;
+  palette: ThemePalette;
+}) {
+  if (unreachable) return null;
   if (isLoading) {
     return (
       <View style={styles.loading}>
@@ -338,15 +369,18 @@ function MastheadIdentity() {
 
 function OnAirChyron({
   count,
+  unreachable,
   now,
   palette,
 }: {
   count: number;
+  unreachable: boolean;
   now: string;
   palette: ThemePalette;
 }) {
-  const left =
-    count === 0
+  const left = unreachable
+    ? "ON AIR · can't connect"
+    : count === 0
       ? "ON AIR · nothing live yet"
       : `ON AIR · ${count} room${count === 1 ? "" : "s"} live from the newsroom`;
   return (
@@ -691,5 +725,6 @@ const styles = StyleSheet.create({
 
   /* ---- Misc ---- */
   loading: { paddingVertical: 40, alignItems: "center" },
+  listError: { marginTop: 16 },
   pressed: { opacity: 0.75 },
 });

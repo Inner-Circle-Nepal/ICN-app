@@ -1,8 +1,9 @@
-import { useAuth } from "@clerk/clerk-expo";
+import { useAuth } from "@clerk/expo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   type FollowStatus,
+  ReaderApiError,
   followUser,
   getFollowStatus,
   setFollowNotify,
@@ -23,6 +24,21 @@ import { enableChautariPush, getChautariPushState } from "@/lib/notifications/pu
  * route such a reader to `/sign-in` rather than disable the button, so the
  * tap still has an outcome.
  */
+
+/**
+ * What a failed follow or unfollow says under its button, or null.
+ *
+ * The optimistic change is already rolled back; without a word the button
+ * just flickers back (offline, most often). `not_signed_in` says nothing:
+ * the caller sends the reader to sign in instead.
+ */
+export function followErrorText(error: unknown): string | null {
+  if (!error) return null;
+  if (error instanceof ReaderApiError) {
+    return error.reason === "not_signed_in" ? null : error.message;
+  }
+  return "Could not do that. Please try again.";
+}
 
 export function followStatusKey(username: string) {
   return ["followStatus", username.toLowerCase()] as const;

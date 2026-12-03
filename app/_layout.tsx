@@ -27,7 +27,8 @@ import { Archivo_500Medium } from "@expo-google-fonts/archivo/500Medium";
 import { Mukta_400Regular } from "@expo-google-fonts/mukta/400Regular";
 import { Mukta_500Medium } from "@expo-google-fonts/mukta/500Medium";
 
-import { ClerkProvider } from "@clerk/clerk-expo";
+import { ClerkProvider } from "@clerk/expo";
+import { resourceCache } from "@clerk/expo/resource-cache";
 
 import { registerLiveKitGlobals } from "@/lib/livekit/platform";
 import { CLERK_PUBLISHABLE_KEY, isClerkConfigured } from "@/constants/config";
@@ -356,6 +357,15 @@ export default function RootLayout() {
         <ClerkProvider
           publishableKey={CLERK_PUBLISHABLE_KEY}
           tokenCache={clerkTokenCache}
+          /*
+           * Clerk's offline support. Without it, an app opened offline never
+           * finished loading Clerk, even once the connection came back: every
+           * screen waiting on `isLoaded` (the profile, Chautari's sign-in
+           * prompt) spun until the app was restarted. With it, Clerk starts
+           * from its last saved state and keeps retrying in the background.
+           * Experimental in @clerk/expo 4; Clerk's documented way for Expo.
+           */
+          __experimental_resourceCache={resourceCache}
         >
           {tree}
         </ClerkProvider>

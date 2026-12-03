@@ -13,7 +13,7 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { allowScreenSleep, keepScreenOn } from "@/lib/keepAwake/module";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAuth, useUser } from "@clerk/clerk-expo";
+import { useAuth, useUser } from "@clerk/expo";
 import Svg, { Path } from "react-native-svg";
 
 import {
@@ -786,12 +786,20 @@ function ChautariRoomScreenActive() {
   }
 
   if (lapsed) {
+    // Ended after being live (opened late from a notification or a link) is
+    // not the same as a booking that never started: the server's start time
+    // tells them apart.
+    const wasLive = Boolean(roomDetails?.startedAt);
     return (
       <Shell onBack={goBack} onShare={null} title={title}>
         <EmptyState
           kicker="Room closed"
-          title="This room did not go ahead"
-          description="It was scheduled, but nobody started it, or it was cancelled."
+          title={wasLive ? "This conversation has ended" : "This room did not go ahead"}
+          description={
+            wasLive
+              ? "The room was live earlier and has now closed."
+              : "It was scheduled, but nobody started it, or it was cancelled."
+          }
           actionLabel="See all rooms"
           onAction={() => router.replace("/chautari")}
         />

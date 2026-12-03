@@ -15,7 +15,12 @@ import { fontFamilies, spacing } from "@/theme/tokens";
 import { Avatar } from "@/components/chautari/Avatar";
 import { ErrorState } from "@/components/ErrorState";
 import { useProfile } from "@/features/profile/useProfile";
-import { useFollowMutation, useFollowStatus, useUnfollowMutation } from "@/features/profile/useFollow";
+import {
+  followErrorText,
+  useFollowMutation,
+  useFollowStatus,
+  useUnfollowMutation,
+} from "@/features/profile/useFollow";
 import { ReaderApiError } from "@/lib/api/readerProfile";
 import { BottomSheet } from "@/components/chautari/BottomSheet";
 import { FollowAlertPrompt, FollowAlertToggle } from "@/components/FollowAlertPrompt";
@@ -75,6 +80,8 @@ export default function PublicProfileScreen() {
   const handleFollow = useCallback(() => {
     if (!profile || !status) return;
     if (status.is_self) return;
+    followMut.reset();
+    unfollowMut.reset();
     if (status.is_following) {
       unfollowMut.mutate(profile.username);
     } else {
@@ -194,6 +201,14 @@ export default function PublicProfileScreen() {
                 )}
               </Pressable>
             )}
+
+            {followErrorText(followMut.error ?? unfollowMut.error) ? (
+              <ErrorMessage
+                compact
+                message={followErrorText(followMut.error ?? unfollowMut.error)!}
+                style={styles.followError}
+              />
+            ) : null}
 
             {status?.is_following && !status.is_self ? (
               <FollowAlertToggle
@@ -350,6 +365,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     marginTop: 4,
   },
+  followError: { marginTop: 10 },
   followBtn: {
     marginTop: 20,
     borderWidth: 1,
