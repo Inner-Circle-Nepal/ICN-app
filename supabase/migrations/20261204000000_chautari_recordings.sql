@@ -23,6 +23,17 @@
 --    failed     Egress failed, or never started (`error` says why)
 --  The file's removal is separate from that: `deleted_at` + `deleted_reason`
 --  (the row stays, so the history of what was recorded survives).
+--
+--  Who sees it (decided 2026-12-04):
+--    private    only the host (the default)
+--    shared     anyone with the link (`share_token`), played in the app
+--    published  also in the host's followers' feeds
+--  An unshared, unpublished recording is deleted 10 days after it ends
+--  (`expires_at`); the host is warned 2 days and 1 day before. Sharing or
+--  publishing clears `expires_at`; withdrawing both sets it again.
+--
+--  Stage consent: while a room records, nobody goes on stage without agreeing
+--  to be recorded (`chautari_participants.recording_consent_at`).
 -- ============================================================================
 
 create table if not exists public.chautari_recordings (
@@ -44,14 +55,24 @@ create table if not exists public.chautari_recordings (
   created_at      timestamptz not null default now(),
   started_at      timestamptz,
   ended_at        timestamptz,
-  -- When the file is deleted unless shared. Set when it completes.
+  -- The room's title when recording started (the room can be renamed).
+  title           text,
+  -- When the file is deleted unless shared or published. Set when it completes.
   expires_at      timestamptz,
-  -- Shared to followers (phase 2): a shared recording does not expire.
+  -- Deletion warnings sent to the host.
+  warned_2d_at    timestamptz,
+  warned_1d_at    timestamptz,
+  -- Anyone with the link can play it. A new token on every share, so a link
+  -- withdrawn and shared again doesn't revive the old one.
+  share_token     text unique,
   shared_at       timestamptz,
+  -- In followers' feeds.
+  published_at    timestamptz,
   deleted_at      timestamptz,
   deleted_reason  text
                   check (deleted_reason is null or deleted_reason in ('expired', 'host', 'suspension', 'staff')),
-  check ((deleted_at is null) = (deleted_reason is null))
+  check ((deleted_at is null) = (deleted_reason is null)),
+  check ((share_token is null) = (shared_at is null))
 );
 
 -- One recording at a time per room.
@@ -66,9 +87,19 @@ create index if not exists chautari_recordings_host_recent
 -- The expiry job: files whose time is up.
 create index if not exists chautari_recordings_expiring
   on public.chautari_recordings (expires_at)
-  where deleted_at is null and shared_at is null and expires_at is not null;
+  where deleted_at is null and expires_at is not null;
+
+-- Published recordings, for the feed and profiles.
+create index if not exists chautari_recordings_published
+  on public.chautari_recordings (host_clerk_id, published_at desc)
+  where published_at is not null and deleted_at is null;
 
 alter table public.chautari_recordings enable row level security;
+
+-- Agreed to be recorded in this room (asked before going on stage while it
+-- records). Kept for the room's life: one answer covers a later recording.
+alter table public.chautari_participants
+  add column if not exists recording_consent_at timestamptz;
 
 -- ----------------------------------------------------------------------------
 --  claim_recording_slot: the concurrency cap, counted atomically.
@@ -90,10 +121,13 @@ alter table public.chautari_recordings enable row level security;
 --    { status: 'already_recording', id }  this room is already recording
 -- ----------------------------------------------------------------------------
 
+drop function if exists public.claim_recording_slot(uuid, text, text, integer);
+
 create or replace function public.claim_recording_slot(
   p_room_id     uuid,
   p_host        text,
   p_started_by  text,
+  p_title       text,
   p_limit       integer
 )
 returns jsonb
@@ -130,8 +164,8 @@ begin
    where room_id = p_room_id
      and status = 'starting' and egress_id is null and created_at < now() - interval '5 minutes';
 
-  insert into public.chautari_recordings (room_id, host_clerk_id, started_by)
-  values (p_room_id, p_host, p_started_by)
+  insert into public.chautari_recordings (room_id, host_clerk_id, started_by, title)
+  values (p_room_id, p_host, p_started_by, p_title)
   returning id into v_id;
 
   return jsonb_build_object('status', 'claimed', 'id', v_id, 'running', v_running + 1);
@@ -140,5 +174,15 @@ $$;
 
 -- Server only. Functions are executable by PUBLIC by default and Supabase
 -- adds anon/authenticated, so all three are revoked.
-revoke all on function public.claim_recording_slot(uuid, text, text, integer) from public, anon, authenticated;
-grant execute on function public.claim_recording_slot(uuid, text, text, integer) to service_role;
+revoke all on function public.claim_recording_slot(uuid, text, text, text, integer) from public, anon, authenticated;
+grant execute on function public.claim_recording_slot(uuid, text, text, text, integer) to service_role;
+
+-- ----------------------------------------------------------------------------
+--  The files: a PRIVATE bucket. Egress uploads through Storage's S3 endpoint
+--  (keys in Egress's own config); the site plays them back through signed
+--  URLs. Nothing here is public, unlike chautari-banners.
+-- ----------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, allowed_mime_types)
+values ('chautari-recordings', 'chautari-recordings', false, array['audio/ogg', 'application/ogg'])
+on conflict (id) do update set public = false;
