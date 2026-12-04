@@ -35,6 +35,20 @@ Android can be built on this laptop (JDK 17 and `~/Android/Sdk` are installed); 
 - Store build: `npx eas-cli@latest build --profile production --platform android --local` signs with the upload key stored on EAS and writes `build-<timestamp>.aab` to the repo root (gitignored). Never ship a plain Gradle release build: it carries the wrong key.
 - Android `.aab`s are uploaded by hand in Play Console (no Play service account is set up). iOS goes up with `npx eas-cli@latest submit --platform ios --latest`, through the App Store Connect API key stored on EAS. App Store Connect itself is Sudip Dai's account.
 
+## Parallel sessions and shared resources
+
+Several Claude Code sessions may work on ICN at once, each in its own git worktree of this repo (`git worktree add ../ICN-app-<topic> -b feat/<topic>`, then `npm ci`; site work also starts from here). Things that exist only once are queued by `icn-lock` (`~/Desktop/ICN/tools/icn-lock`) through the hooks in `.claude/settings.json`:
+- `lab`: the phone, adb, Metro, bots and the whole local backend (Supabase, LiveKit, the local site server, the recording test).
+- `droplet`: ssh/scp/rsync to `icn`.
+- `vault`: writes to the notes vault (released at the end of each turn).
+- `git-main`: merging and pushing (released at the end of each turn).
+
+Rules:
+- If a hook refuses a command because a resource is in use, don't work around it (no other port, no second Metro, no rephrased command): run `icn-lock wait <resource>` with `run_in_background`, carry on with work that doesn't need it, and tell the user if nothing else is left.
+- Before a phone test the user will spend a while on, `icn-lock take lab "<what>"`. When done, stop the Metro, bots and servers this session started, then `icn-lock release lab`. Same for `droplet`. `icn-lock status` shows who holds what.
+- Avoid merge conflicts by owning files, not by luck: only one session at a time changes `CLAUDE.md`, `package.json`/`package-lock.json` (`npx expo install`), `app/_layout.tsx`, `src/theme/`, `useChautariRoom.ts`, or the site's `authorize.ts`. Merge small branches into `main` often.
+- Vault note: `Commands/Parallel Claude Code sessions.md`.
+
 ## Local backend (testing without production)
 
 A full copy of the backend runs on this laptop so pushes, rooms and follows can be tested without touching production. Vault note 21 explains it.
