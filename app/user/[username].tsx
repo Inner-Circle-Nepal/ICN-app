@@ -28,6 +28,7 @@ import { ReportForm } from "@/components/chautari/ReportForm";
 import { useSendReport } from "@/features/reports/useSendReport";
 import { useToast } from "@/components/Toast";
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { Pop } from "@/components/Pop";
 
 /**
  * Public reader profile — reachable at `/user/<handle>`.
@@ -174,6 +175,7 @@ export default function PublicProfileScreen() {
                 This is your public profile.
               </Text>
             ) : (
+              <Pop trigger={status?.is_following}>
               <Pressable
                 onPress={handleFollow}
                 disabled={followMut.isPending || unfollowMut.isPending || !status}
@@ -200,6 +202,7 @@ export default function PublicProfileScreen() {
                   </Text>
                 )}
               </Pressable>
+              </Pop>
             )}
 
             {followErrorText(followMut.error ?? unfollowMut.error) ? (

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pop } from "@/components/Pop";
 import * as Haptics from "expo-haptics";
 
 import type { ModerationAction } from "@/lib/api/chautari";
@@ -187,6 +188,7 @@ export function PersonSheet({
             {member.username ? (
               <View style={styles.buttons}>
                 {!member.isLocal ? (
+                  <Pop trigger={following} style={styles.popCell}>
                   <Pressable
                     onPress={() => {
                       void Haptics.selectionAsync().catch(() => {});
@@ -228,6 +230,7 @@ export function PersonSheet({
                       </Text>
                     )}
                   </Pressable>
+                  </Pop>
                 ) : null}
                 <Pressable
                   onPress={then(() => onViewProfile(member.username!))}
@@ -257,7 +260,18 @@ export function PersonSheet({
             ) : null}
 
             {safetyRows.length > 0 ? (
-              <View style={[styles.rows, { borderTopColor: palette.rule }]}>
+              /*
+               * Right after the host's actions this continues the same list:
+               * every row already draws the line under itself, so a second
+               * group rule here showed as a double line under "Remove from room".
+               */
+              <View
+                style={
+                  hostRows.length > 0
+                    ? undefined
+                    : [styles.rows, { borderTopColor: palette.rule }]
+                }
+              >
                 {safetyRows.map((r) => (
                   <ActionRow key={r.label} {...r} />
                 ))}
@@ -270,6 +284,7 @@ export function PersonSheet({
 }
 
 const styles = StyleSheet.create({
+  popCell: { flex: 1 },
   identity: { flexDirection: "row", alignItems: "center", gap: 14 },
   identityText: { flex: 1, minWidth: 0 },
   name: { fontFamily: fontFamilies.serifMedium, fontSize: 22, lineHeight: 27 },

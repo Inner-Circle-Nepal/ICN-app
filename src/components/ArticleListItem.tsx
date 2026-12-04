@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useOpenSection } from "@/lib/navigation/useOpenSection";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ArticleCard as ArticleCardType } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
@@ -35,6 +36,7 @@ export function ArticleListItem({
   style,
 }: ArticleListItemProps) {
   const router = useRouter();
+  const openSection = useOpenSection();
   const queryClient = useQueryClient();
   const { palette, language } = useTheme();
   const [thumbError, setThumbError] = useState(false);
@@ -50,7 +52,7 @@ export function ArticleListItem({
   };
 
   const openCategory = () => {
-    router.push(`/category/${encodeURIComponent(article.category.slug)}`);
+    openSection(article.category.slug);
   };
 
   const ruleStyle = showTopRule

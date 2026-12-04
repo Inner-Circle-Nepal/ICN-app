@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useOpenSection } from "@/lib/navigation/useOpenSection";
 import Svg, { Path } from "react-native-svg";
 
 import { useArticleDetail } from "@/features/articles/useArticles";
@@ -50,6 +51,7 @@ import { EmptyState } from "@/components/EmptyState";
  */
 export default function ArticleDetailScreen() {
   const router = useRouter();
+  const openSection = useOpenSection();
   const params = useLocalSearchParams<{ slug?: string | string[] }>();
   const rawSlug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const slug = rawSlug ? decodeURIComponent(rawSlug) : "";
@@ -212,7 +214,7 @@ export default function ArticleDetailScreen() {
           <View style={styles.topRightActions}>
             <Pressable
               onPress={() =>
-                router.push(`/category/${encodeURIComponent(article.category.slug)}`)
+                openSection(article.category.slug)
               }
               hitSlop={8}
             >
@@ -294,9 +296,7 @@ export default function ArticleDetailScreen() {
               <View style={styles.kickerLeft}>
                 <Pressable
                   onPress={() =>
-                    router.push(
-                      `/category/${encodeURIComponent(article.category.slug)}`,
-                    )
+                    openSection(article.category.slug)
                   }
                 >
                   <Text style={[styles.categoryKicker, { color: palette.ink }]}>
@@ -563,9 +563,7 @@ export default function ArticleDetailScreen() {
                   title="Related reading"
                   cta={`More in ${article.category.name}`}
                   onPressCta={() =>
-                    router.push(
-                      `/category/${encodeURIComponent(article.category.slug)}`,
-                    )
+                    openSection(article.category.slug)
                   }
                 />
                 {related.map((rel, index) => (

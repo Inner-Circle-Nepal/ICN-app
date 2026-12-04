@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLiveRoomUpdates } from "@/features/chautari/useLiveRoomList";
 import { discoverRooms } from "@/lib/api/chautari";
 import { ChautariTabIcon } from "./ChautariTabIcon";
+import { YouTabIcon } from "./YouTabIcon";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
 import { emitTabReselect } from "@/lib/navigation/tabReselect";
@@ -16,7 +17,8 @@ import { emitTabReselect } from "@/lib/navigation/tabReselect";
 /**
  * Editorial bottom navigation bar.
  *
- * Tabs: Home (`/`), Newsroom (`/explore`), Chautari, Saved, Settings. The active tab is
+ * Tabs: Home (`/`), Newsroom (`/explore`), Chautari, Saved, You (the
+ * reader's profile; Settings opens from there). The active tab is
  * marked by a filled (or heavier) icon and an ink label.
  */
 
@@ -25,7 +27,7 @@ const ICON = 24;
 /** Shared with the Chautari tab's list (same key there). */
 const CHAUTARI_ROOMS_KEY = ["chautari-rooms"] as const;
 
-const TAB_ROUTES = new Set(["/", "/explore", "/chautari", "/bookmarks", "/settings"]);
+const TAB_ROUTES = new Set(["/", "/explore", "/chautari", "/bookmarks", "/you"]);
 
 export function BottomNav() {
   const pathname = usePathname();
@@ -164,21 +166,13 @@ export function BottomNav() {
       ),
     },
     {
-      key: "settings",
-      label: "Settings",
-      href: "/settings" as const,
-      active: activeHref === "/settings",
+      key: "you",
+      label: "You",
+      href: "/you" as const,
+      active: activeHref === "/you",
+      // The alerts nudge: Settings, where the switches are, opens from You.
       showDot: showSettingsDot,
-      icon: (color: string, active: boolean) => (
-        <Svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M4 6.5h16M4 12h16M4 17.5h16"
-            stroke={color}
-            strokeWidth={active ? 2.2 : 1.7}
-            strokeLinecap="round"
-          />
-        </Svg>
-      ),
+      icon: (color: string, active: boolean) => <YouTabIcon color={color} active={active} />,
     },
   ];
 

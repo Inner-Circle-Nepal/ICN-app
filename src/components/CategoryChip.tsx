@@ -36,7 +36,7 @@ export function CategoryChip({
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       accessibilityLabel={name}
-      style={styles.pressable}
+      style={({ pressed }) => [styles.pressable, pressed && styles.pressed]}
     >
       <Text
         style={[
@@ -61,6 +61,7 @@ export function CategoryChip({
 }
 
 const styles = StyleSheet.create({
+  pressed: { opacity: 0.6 },
   pressable: {
     paddingVertical: 10,
     marginRight: 22,

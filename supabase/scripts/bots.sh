@@ -12,6 +12,7 @@
 #   npm run bots -- staff                            local newsroom login staff@local.test / staff1234 (superadmin)
 #   npm run bots -- join <slug> [bot…]               bots sit in a live room as listeners until Ctrl-C (default: all)
 #   npm run bots -- stage <slug> <username> [off]    bring a reader on stage as a speaker, as if the host approved them (or back to listening)
+#   npm run bots -- hand <slug> <bot> [off]           a bot raises (or lowers) a hand, as the site's hand route does
 #   npm run bots -- speak <slug> <bot> [static]      a bot speaks (a looping melody, or low static) until Ctrl-C; also prints how loud others are (unreliable locally)
 #   npm run bots -- sweep                            every minute until Ctrl-C, run the site's unattended-room check (closes live rooms with no host or moderator in them for 5 min; the droplet's cron does this in production)
 #
@@ -334,6 +335,30 @@ values ((select id from public.chautari_rooms where slug = :'slug'), :'who', :'r
 on conflict (room_id, clerk_user_id) do update set role = excluded.role, left_at = null;
 SQL
     node "$here/livekit-stage.mjs" "$lk" "$who" "$on" "$SITE_ENV" && echo "@${2#@} is now a $role" ;;
+  hand)
+    [ $# -ge 2 ] || usage
+    slug=$1; who=$(reader_id "$2"); on=on; status=pending
+    [ "${3:-}" = off ] && { on=off; status=withdrawn; }
+    lk=$(db -tA -v slug="$slug" <<<"select livekit_room from public.chautari_rooms where slug = :'slug' and status = 'live';")
+    [ -n "$lk" ] || { echo "No live room called $slug." >&2; exit 1; }
+    # The record first, as the site's hand route does, then the live room.
+    if [ "$on" = on ]; then
+      db -tA -v slug="$slug" -v who="$who" >/dev/null <<'SQL'
+insert into public.chautari_speaker_requests (room_id, clerk_user_id, display_name, status, requested_at, decided_at, decided_by)
+select r.id, :'who', coalesce(p.display_name, p.username), 'pending', now(), null, null
+from public.chautari_rooms r, public.reader_profiles p
+where r.slug = :'slug' and p.clerk_user_id = :'who'
+on conflict (room_id, clerk_user_id) do update
+  set status = 'pending', requested_at = now(), decided_at = null, decided_by = null;
+SQL
+    else
+      db -tA -v slug="$slug" -v who="$who" >/dev/null <<'SQL'
+update public.chautari_speaker_requests set status = 'withdrawn', decided_at = now()
+where room_id = (select id from public.chautari_rooms where slug = :'slug') and clerk_user_id = :'who' and status = 'pending';
+SQL
+    fi
+    node "$here/livekit-hand.mjs" "$lk" "$who" "$on" "$SITE_ENV" &&
+      echo "@${2#@} $([ "$on" = on ] && echo raised || echo lowered) a hand" ;;
   speak)
     [ $# -eq 2 ] || [ $# -eq 3 ] || usage
     [ "${3:-}" = static ] && export BOT_SOUND=static

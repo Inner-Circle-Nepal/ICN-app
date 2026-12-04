@@ -1,5 +1,15 @@
 import React, { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import Reanimated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  FadeOutLeft,
+  LayoutAnimationConfig,
+  LinearTransition,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { useTheme } from "@/hooks/useTheme";
@@ -23,6 +33,9 @@ export function JoinRequestsStrip({ requests, onPress }: { requests: JoinRequest
   if (count === 0) return null;
 
   return (
+    // The strip slides in when the first person asks and fades when the last
+    // request is handled; faces zoom in and out as they come and go.
+    <Reanimated.View entering={FadeInDown.duration(220)} exiting={FadeOut.duration(180)}>
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
@@ -32,13 +45,16 @@ export function JoinRequestsStrip({ requests, onPress }: { requests: JoinRequest
     >
       <View style={styles.faces}>
         {requests.slice(0, FACES).map((r, i) => (
-          <View
+          <Reanimated.View
             key={r.requestId}
+            entering={ZoomIn.duration(220)}
+            exiting={ZoomOut.duration(180)}
+            layout={LinearTransition.duration(220)}
             // A ring of paper separates each face from the one it overlaps.
             style={[styles.face, { borderColor: palette.paper, zIndex: FACES - i }, i > 0 && styles.overlap]}
           >
             <Avatar name={r.name} size="sm" imageUrl={r.avatarUrl} />
-          </View>
+          </Reanimated.View>
         ))}
       </View>
       <Text style={[styles.label, { color: palette.ink }]}>
@@ -46,6 +62,7 @@ export function JoinRequestsStrip({ requests, onPress }: { requests: JoinRequest
       </Text>
       <View style={[styles.dot, { backgroundColor: palette.red }]} />
     </Pressable>
+    </Reanimated.View>
   );
 }
 
@@ -86,14 +103,20 @@ export function JoinRequestsSheet({
       {requests.length === 0 ? (
         <Text style={[styles.empty, { color: palette.quiet }]}>Nobody is waiting right now.</Text>
       ) : (
-        <FlatList
+        <LayoutAnimationConfig skipEntering>
+        <Reanimated.FlatList
           data={requests}
+          itemLayoutAnimation={LinearTransition.duration(220)}
           keyExtractor={(r) => r.requestId}
           style={[styles.list, { borderTopColor: palette.rule }]}
           renderItem={({ item }) => {
             const deciding = busy === item.requestId;
             return (
-              <View style={[styles.row, { borderBottomColor: palette.rule }]}>
+              <Reanimated.View
+                entering={FadeIn.duration(220)}
+                exiting={FadeOutLeft.duration(200)}
+                style={[styles.row, { borderBottomColor: palette.rule }]}
+              >
                 <Avatar name={item.name} size="sm" imageUrl={item.avatarUrl} />
                 <View style={styles.who}>
                   <Text style={[styles.name, { color: palette.ink }]} numberOfLines={1}>
@@ -134,10 +157,11 @@ export function JoinRequestsSheet({
                     </Pressable>
                   </View>
                 )}
-              </View>
+              </Reanimated.View>
             );
           }}
         />
+        </LayoutAnimationConfig>
       )}
 
       {error ? (

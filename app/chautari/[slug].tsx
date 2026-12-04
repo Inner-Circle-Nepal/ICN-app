@@ -11,6 +11,13 @@ import {
   Text,
   View,
 } from "react-native";
+import Reanimated, {
+  interpolateColor,
+  LayoutAnimationConfig,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { allowScreenSleep, keepScreenOn } from "@/lib/keepAwake/module";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -975,6 +982,8 @@ function ChautariRoomScreenActive() {
         palette={palette}
       />
 
+      {/* Tiles present when the room opens appear without animating. */}
+      <LayoutAnimationConfig skipEntering>
       <FlatList
         /* Dimmed while reconnecting: who is speaking may no longer be true. */
         style={room.phase === "reconnecting" ? styles.stale : undefined}
@@ -1111,6 +1120,7 @@ function ChautariRoomScreenActive() {
           )
         }
       />
+      </LayoutAnimationConfig>
 
       <PersonSheet
         member={sheetMember}
@@ -1383,6 +1393,18 @@ function LiveChyron({
     previous.current = phase;
   }, [phase]);
 
+  // The strip turns amber (and back) over a quarter second instead of
+  // flashing: noticeable, not alarming (Reanimated, native).
+  const amber = useSharedValue(reconnecting ? 1 : 0);
+  useEffect(() => {
+    amber.set(withTiming(reconnecting ? 1 : 0, { duration: 250 }));
+  }, [reconnecting, amber]);
+  const ink = palette.ink;
+  const caution = palette.caution;
+  const background = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(amber.get(), [0, 1], [ink, caution]),
+  }));
+
   const parts: string[] = [];
   if (phase === "connected") parts.push("LIVE");
   else if (reconnecting) parts.push("Reconnecting…");
@@ -1398,12 +1420,7 @@ function LiveChyron({
    * can't be mistaken for LIVE. The audio has stopped; the screen must say so.
    */
   return (
-    <View
-      style={[
-        styles.chyron,
-        { backgroundColor: reconnecting ? palette.caution : palette.ink },
-      ]}
-    >
+    <Reanimated.View style={[styles.chyron, background]}>
       {reconnecting ? (
         <ActivityIndicator size="small" color={palette.onCaution} style={styles.chyronSpinner} />
       ) : (
@@ -1415,7 +1432,7 @@ function LiveChyron({
       >
         {parts.join(" · ")}
       </Text>
-    </View>
+    </Reanimated.View>
   );
 }
 

@@ -1,5 +1,18 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Reanimated, {
+  cancelAnimation,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 
 import type { RoomMember } from "@/features/chautari/useChautariRoom";
 import { useTheme } from "@/hooks/useTheme";
@@ -24,6 +37,50 @@ type TileProps = {
   localImageUrl: string | null;
   onPress: (member: RoomMember) => void;
 };
+
+/*
+ * People arriving zoom and fade in, people leaving shrink away, and everyone
+ * else slides to their new place (someone moved to the stage, someone left).
+ * Native (Reanimated). Tiles already there when the room opens don't animate:
+ * the room screen wraps the lists in <LayoutAnimationConfig skipEntering>.
+ */
+const TILE_IN = ZoomIn.duration(260);
+const TILE_OUT = ZoomOut.duration(200);
+const TILE_MOVE = LinearTransition.duration(260);
+
+/**
+ * A raised hand waves: a quick back-and-forth every couple of seconds, then
+ * still, so a host scanning a full room spots it without the room twitching.
+ * Still for readers who turned on "reduce motion". Native (Reanimated).
+ */
+function WavingHand({ color }: { color: string }) {
+  const reduceMotion = useReducedMotion();
+  const tilt = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    const swing = (deg: number) => withTiming(deg, { duration: 90 });
+    tilt.set(
+      withRepeat(
+        withSequence(
+          swing(-18),
+          swing(16),
+          swing(-12),
+          swing(8),
+          withTiming(0, { duration: 90 }),
+          withDelay(1700, withTiming(0, { duration: 0 })),
+        ),
+        -1,
+      ),
+    );
+    return () => cancelAnimation(tilt);
+  }, [reduceMotion, tilt]);
+  const wave = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.get()}deg` }] }));
+  return (
+    <Reanimated.View style={wave}>
+      <HandIcon size={13} color={color} />
+    </Reanimated.View>
+  );
+}
 
 function Badge({ children }: { children: React.ReactNode }) {
   const { palette } = useTheme();
@@ -52,6 +109,12 @@ export const SpeakerTile = React.memo(function SpeakerTile({
   const state = blocked ? "Blocked" : speaking ? "Speaking" : p.isMuted ? "Muted" : "On stage";
 
   return (
+    <Reanimated.View
+      entering={TILE_IN}
+      exiting={TILE_OUT}
+      layout={TILE_MOVE}
+      style={styles.speakerCell}
+    >
     <Pressable
       onPress={() => onPress(p)}
       accessibilityRole="button"
@@ -86,6 +149,7 @@ export const SpeakerTile = React.memo(function SpeakerTile({
         </Text>
       ) : null}
     </Pressable>
+    </Reanimated.View>
   );
 });
 
@@ -98,6 +162,12 @@ export const ListenerTile = React.memo(function ListenerTile({
   const { palette } = useTheme();
 
   return (
+    <Reanimated.View
+      entering={TILE_IN}
+      exiting={TILE_OUT}
+      layout={TILE_MOVE}
+      style={styles.listenerCell}
+    >
     <Pressable
       onPress={() => onPress(p)}
       accessibilityRole="button"
@@ -112,7 +182,7 @@ export const ListenerTile = React.memo(function ListenerTile({
         />
         {p.handRaised ? (
           <Badge>
-            <HandIcon size={13} color={palette.ink} />
+            <WavingHand color={palette.ink} />
           </Badge>
         ) : null}
       </View>
@@ -123,11 +193,13 @@ export const ListenerTile = React.memo(function ListenerTile({
         <Text style={[styles.tag, { color: palette.quiet }]}>Blocked</Text>
       ) : null}
     </Pressable>
+    </Reanimated.View>
   );
 });
 
 const styles = StyleSheet.create({
-  speakerTile: { width: "33.33%", alignItems: "center", paddingVertical: 10 },
+  speakerCell: { width: "33.33%" },
+  speakerTile: { alignItems: "center", paddingVertical: 10 },
   speakerName: {
     fontFamily: fontFamilies.serifMedium,
     fontSize: 14,
@@ -136,7 +208,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   // A fixed quarter, so a short last row stays left-aligned in the grid.
-  listenerTile: { width: "25%", alignItems: "center", paddingVertical: 8 },
+  listenerCell: { width: "25%" },
+  listenerTile: { alignItems: "center", paddingVertical: 8 },
   listenerName: {
     fontFamily: fontFamilies.sansRegular,
     fontSize: 11.5,

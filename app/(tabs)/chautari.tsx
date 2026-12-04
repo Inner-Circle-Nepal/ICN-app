@@ -363,7 +363,7 @@ function MastheadIdentity() {
   if (!isSignedIn || !user) return null;
   return (
     <Pressable
-      onPress={() => router.push("/profile")}
+      onPress={() => router.navigate("/you")}
       accessibilityRole="button"
       accessibilityLabel="Open your profile"
       hitSlop={8}
@@ -437,8 +437,6 @@ function SignedInBar({ palette }: { palette: ThemePalette }) {
 function SignedInBarActive({ palette }: { palette: ThemePalette }) {
   const router = useRouter();
   const { isLoaded, isSignedIn } = useAuth();
-  const { user } = useUser();
-  const { profile } = useMyProfile();
 
   // Clerk is still reading the saved sign-in: neither "Sign in" nor a name
   // yet, only the bar and the earn link, so nothing wrong flashes.
@@ -474,23 +472,16 @@ function SignedInBarActive({ palette }: { palette: ThemePalette }) {
     );
   }
 
-  const name = profile?.display_name || user?.primaryEmailAddress?.emailAddress || "you";
+  // Signed in: "Signed in as …" told only the reader themselves what the You
+  // tab already shows; the bar keeps just the earn programme link.
   return (
     <View
-      style={[styles.signedInBar, { borderTopColor: palette.rule, borderBottomColor: palette.rule }]}
+      style={[
+        styles.signedInBar,
+        styles.signedInBarEnd,
+        { borderTopColor: palette.rule, borderBottomColor: palette.rule },
+      ]}
     >
-      <Pressable
-        onPress={() => router.push("/profile")}
-        accessibilityRole="button"
-        accessibilityLabel="Open your profile"
-        hitSlop={6}
-        style={styles.signedInIdentity}
-      >
-        <Text style={[styles.signedInText, { color: palette.quiet }]} numberOfLines={1}>
-          Signed in as{" "}
-          <Text style={[styles.signedInName, { color: palette.ink }]}>{name}</Text>
-        </Text>
-      </Pressable>
       <EarnLink />
     </View>
   );
@@ -693,6 +684,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderBottomWidth: 1,
   },
+  signedInBarEnd: { justifyContent: "flex-end" },
   signedInIdentity: { flex: 1, minWidth: 0, minHeight: 36, justifyContent: "center" },
   signedInText: {
     fontFamily: fontFamilies.sansRegular,

@@ -2,6 +2,7 @@ import React from "react";
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
 import * as Haptics from "expo-haptics";
 import Svg, { Path } from "react-native-svg";
+import { Pop } from "./Pop";
 import type { Article, ArticleCard } from "@/types/domain";
 import { useBookmarks } from "@/features/bookmarks/BookmarksContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -38,6 +39,7 @@ export function BookmarkButton({
       accessibilityLabel={saved ? "Remove from saved stories" : "Save story for later"}
       style={styles.button}
     >
+      <Pop trigger={saved}>
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
         <Path
           d="M6 4h12a1 1 0 0 1 1 1v15.5l-7-4-7 4V5a1 1 0 0 1 1-1Z"
@@ -47,6 +49,7 @@ export function BookmarkButton({
           strokeLinejoin="round"
         />
       </Svg>
+      </Pop>
       {showLabel ? (
         <Text
           style={[

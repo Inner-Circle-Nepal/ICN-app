@@ -27,7 +27,7 @@ import { usePushNudge } from "./context";
  * than "Enable notifications").
  */
 
-const TAB_ROUTES = new Set(["/", "/explore", "/chautari", "/bookmarks", "/settings"]);
+const TAB_ROUTES = new Set(["/", "/explore", "/chautari", "/bookmarks", "/you"]);
 
 export function PushNudgeSheet() {
   const { palette } = useTheme();

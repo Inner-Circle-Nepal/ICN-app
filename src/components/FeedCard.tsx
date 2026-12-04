@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import Svg, { Path } from "react-native-svg";
+import { Pop } from "./Pop";
 import type { ArticleCard } from "@/types/domain";
 import { useBookmarks } from "@/features/bookmarks/BookmarksContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -169,6 +170,7 @@ function FeedCardInner({ article, height }: FeedCardProps) {
             accessibilityLabel={saved ? "Remove from saved stories" : "Save story"}
             style={styles.action}
           >
+            <Pop trigger={saved}>
             <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
               <Path
                 d="M6 4h12a1 1 0 0 1 1 1v15.5l-7-4-7 4V5a1 1 0 0 1 1-1Z"
@@ -178,6 +180,7 @@ function FeedCardInner({ article, height }: FeedCardProps) {
                 strokeLinejoin="round"
               />
             </Svg>
+            </Pop>
             <Text style={[styles.actionText, { color: ink }]}>{saved ? "Saved" : "Save"}</Text>
           </Pressable>
 
