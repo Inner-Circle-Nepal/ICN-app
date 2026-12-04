@@ -45,7 +45,8 @@ Several Claude Code sessions may work on ICN at once, each in its own git worktr
 
 Rules:
 - If a hook refuses a command because a resource is in use, don't work around it (no other port, no second Metro, no rephrased command): run `icn-lock wait <resource>` with `run_in_background`, carry on with work that doesn't need it, and tell the user if nothing else is left.
-- Before a phone test the user will spend a while on, `icn-lock take lab "<what>"`. When done, stop the Metro, bots and servers this session started, then `icn-lock release lab`. Same for `droplet`. `icn-lock status` shows who holds what.
+- If a refusal, or a background `icn-lock wait` ending with exit code 3, says **DEADLOCK**: tell the user straight away which sessions (by folder) hold and wait for what, and ask which should give way. Don't release anything on your own. Restart the wait in the background and carry on. If the user tells this session to give way: stop what it started for the resource (Metro, bots, servers), `icn-lock release <resource>`, keep waiting; using it later takes it again.
+- Before a phone test the user will spend a while on, `icn-lock take lab "<what>"`. That hold, and starting Metro, bots, the dev server or the local backend, lasts until released (one-off commands lapse after 10 min unused). When done, stop the Metro, bots and servers this session started, then `icn-lock release lab`. Same for `droplet`. `icn-lock status` shows who holds what, and any deadlock.
 - Avoid merge conflicts by owning files, not by luck: only one session at a time changes `CLAUDE.md`, `package.json`/`package-lock.json` (`npx expo install`), `app/_layout.tsx`, `src/theme/`, `useChautariRoom.ts`, or the site's `authorize.ts`. Merge small branches into `main` often.
 - Vault note: `Commands/Parallel Claude Code sessions.md`.
 
