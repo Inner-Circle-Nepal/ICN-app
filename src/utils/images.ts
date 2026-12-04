@@ -109,6 +109,31 @@ function mediaHost(): string | null {
   }
 }
 
+/**
+ * Our Supabase projects, past and present: Sydney (until the 2026-12 move)
+ * and Mumbai. Their public files are all on the media host under the same
+ * `<bucket>/<path>`, which forwards to wherever the files live now.
+ */
+const OUR_PROJECT_HOSTS = ["ahtorfmlyxpknjndeoqo.supabase.co", "upetbmqcgkqiwaivyjeb.supabase.co"];
+
+/**
+ * A storage address of one of our projects, as the same file on the media
+ * host; `null` for anything else. Bookmarks saved by older versions keep the
+ * Sydney address they were saved with, and Sydney is being shut down: read
+ * through the media host, they keep their pictures.
+ */
+function onMediaHost(parsed: URL): URL | null {
+  if (!OUR_PROJECT_HOSTS.includes(parsed.host.toLowerCase())) return null;
+  if (!parsed.pathname.startsWith(STORAGE_OBJECT_PATH)) return null;
+  const rest = parsed.pathname.slice(STORAGE_OBJECT_PATH.length);
+  if (!MEDIA_BUCKETS.some((b) => rest.startsWith(`${b}/`))) return null;
+  try {
+    return new URL(`${MEDIA_URL.replace(/\/+$/, "")}/${rest}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Whether `parsed` is one of our public files, by either address. */
 function isOurFile(parsed: URL): boolean {
   const host = parsed.host.toLowerCase();
@@ -146,6 +171,7 @@ export function sizedImageUrl(
   } catch {
     return url;
   }
+  parsed = onMediaHost(parsed) ?? parsed;
 
   // Not ours (a wire photo, an image host), or already resized by Supabase
   // (an old stored render URL): leave it as it is.

@@ -143,7 +143,8 @@ describe("sizedImageUrl", () => {
     const out = sizedImageUrl(storage, IMAGE_WIDTHS.thumb)!;
     const parsed = new URL(out);
     expect(`${parsed.origin}${parsed.pathname}`).toBe(`${SITE_URL}/_next/image`);
-    expect(parsed.searchParams.get("url")).toBe(storage);
+    // Our projects' files are read through the media host, same path.
+    expect(parsed.searchParams.get("url")).toBe(`${MEDIA_URL}/media/2026/hero.jpg`);
     expect(parsed.searchParams.get("w")).toBe("384");
     // Default quality is size-appropriate (see QUALITY_FOR in utils/images).
     // Thumbnail width takes the lowest default because a 384 px image rendered
@@ -172,6 +173,24 @@ describe("sizedImageUrl", () => {
     expect(new URL(sizedImageUrl(banner, IMAGE_WIDTHS.card)!).searchParams.get("url")).toBe(banner);
     const other = `${MEDIA_URL}/somewhere/else.jpg`;
     expect(sizedImageUrl(other, IMAGE_WIDTHS.card)).toBe(other);
+  });
+
+  it("reads old Sydney addresses (bookmarks from before the move) through the media host", () => {
+    const sydney = "https://ahtorfmlyxpknjndeoqo.supabase.co/storage/v1/object/public/media/2026/c7bd7dda-1.jpg";
+    const out = new URL(sizedImageUrl(sydney, IMAGE_WIDTHS.thumb)!);
+    expect(`${out.origin}${out.pathname}`).toBe(`${SITE_URL}/_next/image`);
+    expect(out.searchParams.get("url")).toBe(`${MEDIA_URL}/media/2026/c7bd7dda-1.jpg`);
+    const banner = "https://ahtorfmlyxpknjndeoqo.supabase.co/storage/v1/object/public/chautari-banners/u/b.jpg";
+    expect(new URL(sizedImageUrl(banner, IMAGE_WIDTHS.card)!).searchParams.get("url")).toBe(
+      `${MEDIA_URL}/chautari-banners/u/b.jpg`,
+    );
+  });
+
+  it("leaves other buckets of our projects, and other projects, alone", () => {
+    const otherBucket = "https://ahtorfmlyxpknjndeoqo.supabase.co/storage/v1/object/public/avatars/a.jpg";
+    expect(sizedImageUrl(otherBucket, IMAGE_WIDTHS.card)).toBe(otherBucket);
+    const otherProject = "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/media/a.jpg";
+    expect(sizedImageUrl(otherProject, IMAGE_WIDTHS.card)).toBe(otherProject);
   });
 
   it("leaves a URL Supabase already resized as it is", () => {
