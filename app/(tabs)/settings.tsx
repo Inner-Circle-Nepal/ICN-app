@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useTabReselectTop } from "@/lib/navigation/useTabReselectTop";
 import {
   Animated,
   Easing,
@@ -53,6 +54,7 @@ import { SectionRule } from "@/components/SectionRule";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { NewsletterBox } from "@/components/NewsletterBox";
 import { Logo } from "@/components/Logo";
+import { getBlockedPeople, onBlockedPeopleChange } from "@/lib/storage/chautariBlocks";
 import type { LanguagePreference, ThemePreference } from "@/types/domain";
 
 /** The four alert switches in Settings. */
@@ -122,7 +124,61 @@ function AccountRowActive() {
         </View>
         <Text style={[accountStyles.chevron, { color: palette.quiet }]}>›</Text>
       </Pressable>
+      <BlockedPeopleRow showWhenEmpty={Boolean(isSignedIn)} />
     </View>
+  );
+}
+
+/**
+ * Settings → Blocked people, with how many. Blocks are kept on the phone,
+ * so the count is read from there and follows changes made in a room.
+ * Hidden for a signed-out reader who has blocked nobody: blocking happens
+ * only in Chautari, which needs an account.
+ */
+function BlockedPeopleRow({ showWhenEmpty }: { showWhenEmpty: boolean }) {
+  const router = useRouter();
+  const { palette } = useTheme();
+  const [count, setCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getBlockedPeople().then((people) => {
+      if (alive) setCount(people.length);
+    });
+    const off = onBlockedPeopleChange((people) => setCount(people.length));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+
+  if (count === null || (count === 0 && !showWhenEmpty)) return null;
+
+  return (
+    <Pressable
+      onPress={() => router.push("/blocked")}
+      accessibilityRole="button"
+      accessibilityLabel={
+        count === 0 ? "Blocked people: none" : `Blocked people: ${count}`
+      }
+      style={({ pressed }) => [
+        accountStyles.row,
+        { borderBottomColor: palette.rule },
+        pressed && accountStyles.pressed,
+      ]}
+    >
+      <View style={accountStyles.text}>
+        <Text style={[accountStyles.name, { color: palette.ink }]} numberOfLines={1}>
+          Blocked people
+        </Text>
+        <Text style={[accountStyles.meta, { color: palette.quiet }]} numberOfLines={1}>
+          {count === 0
+            ? "No one. Block someone from a Chautari room."
+            : `${count} ${count === 1 ? "person" : "people"} · hidden in Chautari rooms`}
+        </Text>
+      </View>
+      <Text style={[accountStyles.chevron, { color: palette.quiet }]}>›</Text>
+    </Pressable>
   );
 }
 
@@ -249,7 +305,13 @@ export default function SettingsScreen() {
   // Either scrolling past the threshold OR tapping the arrow sets
   // `sectionReached`. Once true, stays true for the rest of the mount so
   // scrolling back up doesn't resurrect the arrow in the same session.
+  /* Tapping Settings again scrolls back to the top. */
+  const trackOffset = useTabReselectTop("/settings", () =>
+    scrollRef.current?.scrollTo({ y: 0, animated: true }),
+  );
+
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    trackOffset(e);
     if (sectionReached) return;
     const y = e.nativeEvent.contentOffset.y;
     const sectionY = dispatchesYRef.current;

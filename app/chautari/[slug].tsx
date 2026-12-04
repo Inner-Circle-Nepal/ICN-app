@@ -43,7 +43,12 @@ import { useActiveRoom } from "@/features/chautari/ActiveRoom";
 import { usePushNudge } from "@/features/pushNudge/context";
 import { ReaderApiError, sendReport } from "@/lib/api/readerProfile";
 import type { ReportReasonId, ReportTarget } from "@/features/reports/reasons";
-import { getBlockedIdentities, setBlockedIdentities } from "@/lib/storage/chautariBlocks";
+import {
+  blockPerson,
+  getBlockedIdentities,
+  onBlockedPeopleChange,
+  unblockPerson,
+} from "@/lib/storage/chautariBlocks";
 import { isClerkConfigured } from "@/constants/config";
 import { isLiveKitAvailable } from "@/lib/livekit/platform";
 import { useTheme } from "@/hooks/useTheme";
@@ -485,22 +490,45 @@ function ChautariRoomScreenActive() {
   const [blocked, setBlockedState] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     void getBlockedIdentities().then(setBlockedState);
+    // Unblocking from Settings' "Blocked people" reaches a room already open.
+    return onBlockedPeopleChange((people) =>
+      setBlockedState(new Set(people.map((p) => p.identity))),
+    );
   }, []);
+  // Read by `toggleBlock` (an event handler), synced after render.
+  const blockedRef = useRef(blocked);
+  useEffect(() => {
+    blockedRef.current = blocked;
+  }, [blocked]);
   const setRoomBlocked = room.setBlocked;
   useEffect(() => {
     setRoomBlocked(blocked);
   }, [blocked, setRoomBlocked]);
 
-  // Takes a member from the stage or the author of a chat message alike.
-  const toggleBlock = useCallback((person: { identity: string }) => {
-    setBlockedState((prev) => {
-      const next = new Set(prev);
-      if (next.has(person.identity)) next.delete(person.identity);
-      else next.add(person.identity);
-      void setBlockedIdentities(next);
-      return next;
-    });
-  }, []);
+  /*
+   * Takes a member from the stage or the author of a chat message alike.
+   * The name and picture are stored with the block so Settings can list who
+   * was blocked. The screen updates at once; storage then tells every
+   * listener (this screen included) the settled list.
+   */
+  const toggleBlock = useCallback(
+    (person: {
+      identity: string;
+      name?: string | null;
+      username?: string | null;
+      avatarUrl?: string | null;
+    }) => {
+      const wasBlocked = blockedRef.current.has(person.identity);
+      setBlockedState((prev) => {
+        const next = new Set(prev);
+        if (wasBlocked) next.delete(person.identity);
+        else next.add(person.identity);
+        return next;
+      });
+      void (wasBlocked ? unblockPerson(person.identity) : blockPerson(person));
+    },
+    [],
+  );
 
   // Reports go to the newsroom's review queue; the server attaches the evidence.
   const report = useCallback((target: ReportTarget, reason: ReportReasonId, details: string) => {
@@ -1165,7 +1193,13 @@ function ChautariRoomScreenActive() {
         myId={userId ?? null}
         myRole={room.role ? chatRole : null}
         canWrite={canChat}
-        onBlock={(message) => toggleBlock({ identity: message.authorId })}
+        onBlock={(message) =>
+          toggleBlock({
+            identity: message.authorId,
+            name: message.name,
+            avatarUrl: message.avatarUrl,
+          })
+        }
         onReport={(message, reason, details) =>
           report({ kind: "message", messageId: message.id, roomSlug: slug }, reason, details)
         }

@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { useTabReselectTop } from "@/lib/navigation/useTabReselectTop";
 import {
   FlatList,
   Pressable,
@@ -34,6 +35,12 @@ export default function BookmarksScreen() {
 
   const [confirmClear, setConfirmClear] = useState(false);
 
+  /* Tapping Bookmarks again scrolls back to the top (nothing to refresh: they're on the phone). */
+  const listRef = useRef<FlatList<(typeof bookmarkedCards)[number]>>(null);
+  const onScroll = useTabReselectTop("/bookmarks", () =>
+    listRef.current?.scrollToOffset({ offset: 0, animated: true }),
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <AppHeader
@@ -42,6 +49,9 @@ export default function BookmarksScreen() {
       />
 
       <FlatList
+        ref={listRef}
+        onScroll={onScroll}
+        scrollEventThrottle={64}
         data={bookmarkedCards}
         keyExtractor={(item) => item.slug}
         contentContainerStyle={styles.listContent}
