@@ -7,7 +7,7 @@ import { Tabs } from "expo-router";
  * ## Why this layout exists
  *
  * Prior to this layout the five tab routes (index, explore, chautari,
- * bookmarks, settings) sat at the root of the Stack navigator. Every tap on
+ * bookmarks, you) sat at the root of the Stack navigator. Every tap on
  * `BottomNav` called `router.navigate(...)`, which pushed or unwound the
  * tab's route — in both cases the destination screen **re-mounted**: its
  * queries re-ran, its FlatLists rebuilt, its React trees rendered from
@@ -39,7 +39,7 @@ import { Tabs } from "expo-router";
  *
  * `(tabs)` is a route **group** — parentheses in the folder name tell Expo
  * Router to collapse it out of the URL. `/`, `/explore`, `/chautari`,
- * `/bookmarks`, `/settings` all resolve the same way they did before this
+ * `/bookmarks`, `/you` all resolve the same way they did before this
  * migration, which keeps every deep link, notification path, and
  * `router.navigate` call in `BottomNav` working unchanged.
  */
@@ -60,7 +60,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="explore" />
       <Tabs.Screen name="chautari" />
       <Tabs.Screen name="bookmarks" />
-      <Tabs.Screen name="settings" />
+      <Tabs.Screen name="you" />
     </Tabs>
   );
 }

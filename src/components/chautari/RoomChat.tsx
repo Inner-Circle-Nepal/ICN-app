@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import {
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -10,6 +9,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Reanimated, {
+  FadeInDown,
+  FadeOut,
+  LayoutAnimationConfig,
+  LinearTransition,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -284,15 +289,23 @@ export function ChatSheet({
               </Text>
             </View>
           ) : (
-            <FlatList
+            /*
+              New messages slide up into place and the older ones move up to
+              make room; a deleted message fades out (Reanimated, native). The
+              history already there when the chat opens doesn't animate.
+            */
+            <LayoutAnimationConfig skipEntering>
+            <Reanimated.FlatList
               data={newestFirst}
               inverted
+              itemLayoutAnimation={LinearTransition.duration(200)}
               keyExtractor={(m) => m.id}
               style={styles.list}
               contentContainerStyle={styles.listBody}
               keyboardShouldPersistTaps="handled"
-              renderItem={({ item }) =>
-                item.gift ? (
+              renderItem={({ item }) => (
+                <Reanimated.View entering={FadeInDown.duration(220)} exiting={FadeOut.duration(160)}>
+                {item.gift ? (
                   <GiftLine message={item} gift={item.gift} palette={palette} />
                 ) : (
                   <Pressable
@@ -321,9 +334,11 @@ export function ChatSheet({
                       <Text style={[styles.text, { color: palette.ink }]}>{item.text}</Text>
                     </View>
                   </Pressable>
-                )
-              }
+                )}
+                </Reanimated.View>
+              )}
             />
+            </LayoutAnimationConfig>
           )}
 
           {chat.sendError ? (

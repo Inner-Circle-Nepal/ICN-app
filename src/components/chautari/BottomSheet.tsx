@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect } from "react";
 import {
-  Animated,
-  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,14 +9,36 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
+import Reanimated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { useTheme } from "@/hooks/useTheme";
 import { spacing } from "@/theme/tokens";
 import { ToastHost } from "@/components/Toast";
 
+/** How far the sheet starts below its place when it opens. */
+const OPEN_FROM = 320;
+/** A drag this far down, or a flick this fast, closes the sheet. */
+const CLOSE_DISTANCE = 90;
+const CLOSE_VELOCITY = 900;
+
 /**
  * The paper sheet Chautari's menus slide up on: ink rule along the top, a
- * grabber, dimmed room behind. Tapping outside or the back button closes it.
+ * grabber, dimmed room behind. Closes by tapping outside, the back button,
+ * or dragging the grabber strip down (a short drag springs back; far enough,
+ * or a flick, closes it).
+ *
+ * Only the grabber strip drags: several sheets scroll inside (the coin shop,
+ * request lists), and dragging their content must scroll it, not close the
+ * sheet. Movement runs natively (Reanimated + Gesture Handler); a Modal is its
+ * own window on Android, so it needs its own GestureHandlerRootView.
  *
  * `withInput` is for a sheet holding a text field: the sheet rises above the
  * keyboard, and its content scrolls when the keyboard leaves too little room.
@@ -36,58 +56,82 @@ export function BottomSheet({
 }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
-  const slide = useMemo(() => new Animated.Value(0), []);
+  const offset = useSharedValue(OPEN_FROM);
 
   useEffect(() => {
     if (!visible) return;
-    slide.setValue(0);
-    Animated.timing(slide, {
-      toValue: 1,
-      duration: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [visible, slide]);
+    offset.set(OPEN_FROM);
+    offset.set(withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [visible, offset]);
+
+  const drag = usePanGesture({
+    // Only downward drags take over; sideways or upward ones are left alone.
+    activeOffsetY: [-1000, 8],
+    failOffsetX: [-20, 20],
+    onUpdate: (e) => {
+      "worklet";
+      offset.set(Math.max(0, e.translationY));
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      if (e.translationY > CLOSE_DISTANCE || e.velocityY > CLOSE_VELOCITY) {
+        offset.set(
+          withTiming(OPEN_FROM * 2, { duration: 180 }, (finished) => {
+            if (finished) scheduleOnRN(onClose);
+          }),
+        );
+      } else {
+        offset.set(withSpring(0, { damping: 18, stiffness: 220 }));
+      }
+    },
+  });
+
+  const sheetMotion = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
 
   if (!visible) return null;
 
-  const translateY = slide.interpolate({ inputRange: [0, 1], outputRange: [320, 0] });
-
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.frame}
-        behavior={withInput && Platform.OS === "ios" ? "padding" : undefined}
-        enabled={withInput}
-      >
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-        <Animated.View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: palette.paper,
-              borderTopColor: palette.ink,
-              paddingBottom: Math.max(20, insets.bottom + 8),
-              transform: [{ translateY }],
-            },
-          ]}
+      <GestureHandlerRootView style={styles.root}>
+        <KeyboardAvoidingView
+          style={styles.frame}
+          behavior={withInput && Platform.OS === "ios" ? "padding" : undefined}
+          enabled={withInput}
         >
-          <View style={[styles.grabber, { backgroundColor: palette.rule2 }]} />
-          {withInput ? (
-            <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-              {children}
-            </ScrollView>
-          ) : (
-            children
-          )}
-        </Animated.View>
-      </KeyboardAvoidingView>
+          <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+          <Reanimated.View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: palette.paper,
+                borderTopColor: palette.ink,
+                paddingBottom: Math.max(20, insets.bottom + 8),
+              },
+              sheetMotion,
+            ]}
+          >
+            <GestureDetector gesture={drag}>
+              <View style={styles.handleZone}>
+                <View style={[styles.grabber, { backgroundColor: palette.rule2 }]} />
+              </View>
+            </GestureDetector>
+            {withInput ? (
+              <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
+                {children}
+              </ScrollView>
+            ) : (
+              children
+            )}
+          </Reanimated.View>
+        </KeyboardAvoidingView>
+      </GestureHandlerRootView>
       <ToastHost />
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   // The sheet sits in the flow at the bottom, so the keyboard-avoiding
   // padding below it lifts it.
   frame: { flex: 1, justifyContent: "flex-end" },
@@ -102,14 +146,20 @@ const styles = StyleSheet.create({
   sheet: {
     maxHeight: "80%",
     paddingHorizontal: spacing.gutter,
-    paddingTop: 10,
+    paddingTop: 0,
     borderTopWidth: 2,
   },
+  // The whole width of the sheet's top edge is the drag handle (a bigger
+  // target than the grabber line itself).
+  handleZone: {
+    marginHorizontal: -spacing.gutter,
+    paddingTop: 10,
+    paddingBottom: 16,
+    alignItems: "center",
+  },
   grabber: {
-    alignSelf: "center",
     width: 42,
     height: 4,
     borderRadius: 2,
-    marginBottom: 16,
   },
 });

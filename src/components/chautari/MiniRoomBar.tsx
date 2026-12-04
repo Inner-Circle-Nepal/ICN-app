@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Reanimated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { usePathname, useRouter } from "expo-router";
 import { useActiveRoom } from "@/features/chautari/ActiveRoom";
 import { useTheme } from "@/hooks/useTheme";
@@ -44,7 +45,13 @@ export function MiniRoomBar() {
     });
 
   return (
-    <View style={[styles.bar, { backgroundColor: palette.ink }]}>
+    // Slides up into place above the tab bar when you leave a room's screen
+    // with the room still on, and slides away when it ends (Reanimated).
+    <Reanimated.View
+      entering={FadeInDown.duration(240)}
+      exiting={FadeOutDown.duration(200)}
+      style={[styles.bar, { backgroundColor: palette.ink }]}
+    >
       <Pressable
         onPress={open}
         accessibilityRole="button"
@@ -70,7 +77,7 @@ export function MiniRoomBar() {
       >
         <Text style={[styles.leaveText, { color: palette.paper }]}>Leave</Text>
       </Pressable>
-    </View>
+    </Reanimated.View>
   );
 }
 

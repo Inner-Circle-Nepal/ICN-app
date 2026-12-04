@@ -16,8 +16,6 @@ import * as ImagePicker from "expo-image-picker";
 import Svg, { Path } from "react-native-svg";
 
 import { isClerkConfigured } from "@/constants/config";
-import { editions } from "@/constants/site";
-import { subscribeToNewsletter } from "@/lib/api/newsletter";
 import { profileImageDataUri } from "@/features/profile/photo";
 import { useMyProfile, useUpdateMyProfile } from "@/features/profile/useMyProfile";
 import {
@@ -25,9 +23,6 @@ import {
   validateBio,
   validateDisplayName,
 } from "@/features/profile/validators";
-import { releasePushToken } from "@/features/profile/PushAccountLink";
-import { CoinWallet } from "@/components/chautari/CoinWallet";
-import { useGiftsEnabled } from "@/features/wallet/useWallet";
 import { Avatar } from "@/components/chautari/Avatar";
 import { ConfirmSheet, type ConfirmRequest } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
@@ -35,7 +30,6 @@ import { ErrorState } from "@/components/ErrorState";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies, spacing } from "@/theme/tokens";
 import { ReaderApiError } from "@/lib/api/readerProfile";
-import { canReachSite } from "@/lib/api/reachability";
 import { useToast } from "@/components/Toast";
 import { ErrorMessage } from "@/components/ErrorMessage";
 
@@ -96,9 +90,8 @@ function ProfileScreenActive() {
   const router = useRouter();
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
-  const { isSignedIn, isLoaded, signOut, getToken } = useAuth();
+  const { isSignedIn, isLoaded } = useAuth();
   const { user } = useUser();
-  const giftsEnabled = useGiftsEnabled();
   const {
     profile,
     isLoading: profileLoading,
@@ -120,16 +113,9 @@ function ProfileScreenActive() {
   const [draftBio, setDraftBio] = useState<string | null>(null);
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [subscribing, setSubscribing] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
-  /** The question on screen before sign-out, account deletion or removing the picture. */
+  /** The question on screen before removing the picture. */
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  /*
-   * Signing out or deleting the account: Clerk reports "signed out" a moment
-   * before we leave for Settings, and this page would flash its signed-out
-   * invitation. It shows a spinner instead until it has gone.
-   */
-  const [leaving, setLeaving] = useState(false);
 
   const savedDisplayName = profile?.display_name ?? "";
   const savedBio = profile?.bio ?? "";
@@ -150,7 +136,7 @@ function ProfileScreenActive() {
 
   const back = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace("/settings");
+    else router.replace("/you");
   }, [router]);
 
   const saveProfile = useCallback(async () => {
@@ -268,99 +254,6 @@ function ProfileScreenActive() {
     });
   }, [user, photoBusy, update, toast]);
 
-  const joinBriefing = useCallback(async () => {
-    if (!email || subscribing) return;
-    setSubscribing(true);
-    setError(null);
-    const result = await subscribeToNewsletter({
-      email,
-      name: headingName,
-      source: "mobile-profile",
-    });
-    if (result.ok) toast.show({ icon: "check", message: result.message });
-    else setError(result.message);
-    setSubscribing(false);
-  }, [email, headingName, subscribing, toast]);
-
-  const confirmSignOut = useCallback(() => {
-    setConfirm({
-      title: "Sign out?",
-      message:
-        "You can read everything without an account. You will need to sign in again to join a Chautari conversation.",
-      cancelLabel: "Stay signed in",
-      confirmLabel: "Sign out",
-      // This phone stops getting the reader's follow alerts first, while
-      // there is still a session to prove who is asking. Never offline: the
-      // session would end only on the phone (Clerk keeps it) and the phone
-      // would stay linked to the reader's alerts.
-      onConfirm: async () => {
-        setError(null);
-        setLeaving(true);
-        setConfirm(null); // the page itself shows the spinner now
-        if (!(await canReachSite())) {
-          setLeaving(false);
-          setError(
-            "Can't connect. Signing out needs the internet, so this phone stops getting your alerts. Try again when you're online.",
-          );
-          return;
-        }
-        return releasePushToken(getToken)
-          .then(() => signOut())
-          .then(
-            () => router.replace("/settings"),
-            () => {
-              setLeaving(false);
-              setError("Could not sign out. Please try again.");
-            },
-          );
-      },
-    });
-  }, [signOut, getToken, router]);
-
-  /**
-   * Delete the account, which App Store guideline 5.1.1(v) requires of any app
-   * that lets people create one. `user.delete()` is Clerk's own deletion; it
-   * needs "Allow users to delete their accounts" left on in the Clerk dashboard.
-   */
-  const confirmDeleteAccount = useCallback(() => {
-    if (!user) return;
-    setConfirm({
-      title: "Delete your account?",
-      message:
-        "This permanently deletes your Inner Circle Nepal account, here and on icn.news. You can still read everything without one.",
-      cancelLabel: "Keep my account",
-      confirmLabel: "Delete account",
-      destructive: true,
-      onConfirm: async () => {
-        setError(null);
-        setLeaving(true);
-        setConfirm(null); // the page itself shows the spinner now
-        // Same rule as signing out: never half-done offline.
-        if (!(await canReachSite())) {
-          setLeaving(false);
-          setError("Can't connect. Deleting your account needs the internet. Try again when you're online.");
-          return;
-        }
-        return releasePushToken(getToken)
-          .then(() => user.delete())
-          .then(() => signOut())
-          .then(
-            () => router.replace("/settings"),
-            (e: unknown) => {
-              setLeaving(false);
-              const errs = (e as { errors?: { longMessage?: string; message?: string }[] })
-                ?.errors;
-              setError(
-                errs?.[0]?.longMessage ||
-                  errs?.[0]?.message ||
-                  "Could not delete your account. Please try again or email newsroom@icn.news.",
-              );
-            },
-          );
-      },
-    });
-  }, [user, signOut, getToken, router]);
-
   /* ------------------------------------------------------------- gates */
 
   if (!isClerkConfigured) {
@@ -374,7 +267,7 @@ function ProfileScreenActive() {
     );
   }
 
-  if (!isLoaded || profileLoading || leaving) {
+  if (!isLoaded || profileLoading) {
     return (
       <Shell onBack={back}>
         <View style={styles.loading}>
@@ -390,7 +283,7 @@ function ProfileScreenActive() {
         <EmptyState
           kicker="Your account"
           title="You are not signed in"
-          description="Reading needs no account. Sign in to join a Chautari conversation and to keep your edition between devices."
+          description="Reading needs no account. Sign in to set up the profile other readers see in Chautari."
           actionLabel="Sign in"
           onAction={() => router.push("/sign-in")}
         />
@@ -476,11 +369,6 @@ function ProfileScreenActive() {
               <Text style={[styles.handle, { color: palette.quiet }]} numberOfLines={1}>
                 @{profile.username}
               </Text>
-              {email ? (
-                <Text style={[styles.email, { color: palette.quiet }]} numberOfLines={1}>
-                  {email}
-                </Text>
-              ) : null}
               <View style={styles.photoActions}>
                 <Pressable
                   onPress={() => void changePhoto()}
@@ -583,141 +471,6 @@ function ProfileScreenActive() {
             )}
           </Pressable>
 
-          {/* ------------------------------------------------ username */}
-          <Text style={[styles.sectionLabel, { color: palette.ink, borderBottomColor: palette.ink }]}>
-            Username
-          </Text>
-          <Text style={[styles.sectionHint, { color: palette.quiet }]}>
-            Your public @handle, used for your profile URL. Cannot be changed.
-          </Text>
-          <View style={[styles.readonly, { borderColor: palette.rule }]}>
-            <Text style={[styles.readonlyText, { color: palette.ink2 }]} numberOfLines={1}>
-              @{profile.username}
-            </Text>
-          </View>
-
-          {/* ------------------------------------------------- identity */}
-          <Text style={[styles.sectionLabel, { color: palette.ink, borderBottomColor: palette.ink }]}>
-            Sign-in email
-          </Text>
-          <Text style={[styles.sectionHint, { color: palette.quiet }]}>
-            {email
-              ? "This is the verified address your account signs in with. Changing it needs a new verification, so it is not edited here."
-              : "No email address is attached to this account."}
-          </Text>
-          {email ? (
-            <View style={[styles.readonly, { borderColor: palette.rule }]}>
-              <Text style={[styles.readonlyText, { color: palette.ink2 }]} numberOfLines={1}>
-                {email}
-              </Text>
-              <Text style={[styles.verified, { color: palette.quiet }]}>Verified</Text>
-            </View>
-          ) : null}
-
-          {/*
-            The edition picker is omitted while there is only one edition —
-            the same decision the website's account page makes. A radio group
-            with a single option is a control that cannot be used.
-          */}
-          {editions.length > 1 ? (
-            <>
-              <Text
-                style={[styles.sectionLabel, { color: palette.ink, borderBottomColor: palette.ink }]}
-              >
-                Your edition
-              </Text>
-              <Text style={[styles.sectionHint, { color: palette.quiet }]}>
-                Choose where you read from and the front page will lead with that edition.
-              </Text>
-            </>
-          ) : null}
-
-          {/* ----------------------------------------------- briefing */}
-          <Text style={[styles.sectionLabel, { color: palette.ink, borderBottomColor: palette.ink }]}>
-            The briefing
-          </Text>
-          <Text style={[styles.sectionHint, { color: palette.quiet }]}>
-            One email each weekday morning, Kathmandu time. We send a confirmation first, and every
-            briefing carries a one-tap unsubscribe link.
-          </Text>
-          <Pressable
-            onPress={() => void joinBriefing()}
-            disabled={!email || subscribing}
-            accessibilityRole="button"
-            accessibilityLabel="Email me the weekday briefing"
-            accessibilityState={{ disabled: !email || subscribing }}
-            style={({ pressed }) => [
-              styles.secondary,
-              { borderColor: palette.ink },
-              pressed && styles.pressed,
-            ]}
-          >
-            {subscribing ? (
-              <ActivityIndicator size="small" color={palette.ink} />
-            ) : (
-              <Text style={[styles.secondaryText, { color: palette.ink }]}>
-                Email me the briefing
-              </Text>
-            )}
-          </Pressable>
-
-          {/* ------------------------------------------ chautari coins */}
-          {giftsEnabled ? (
-            <>
-              <Text
-                style={[styles.sectionLabel, { color: palette.ink, borderBottomColor: palette.ink }]}
-              >
-                Chautari
-              </Text>
-              <Text style={[styles.sectionHint, { color: palette.quiet }]}>
-                Coins are for sending gifts in rooms. Points come from the gifts listeners send you.
-              </Text>
-              <CoinWallet />
-              <Pressable
-                onPress={() => router.push("/chautari/earn")}
-                accessibilityRole="button"
-                accessibilityLabel="Your earnings"
-                style={({ pressed }) => [
-                  styles.secondary,
-                  { borderColor: palette.ink },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.secondaryText, { color: palette.ink }]}>Your earnings</Text>
-              </Pressable>
-            </>
-          ) : null}
-
-          {/* ------------------------------------------------- account */}
-          <Text style={[styles.sectionLabel, { color: palette.ink, borderBottomColor: palette.ink }]}>
-            Account
-          </Text>
-          <Pressable
-            onPress={confirmSignOut}
-            accessibilityRole="button"
-            accessibilityLabel="Sign out of your account"
-            style={({ pressed }) => [
-              styles.secondary,
-              { borderColor: palette.rule2 },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={[styles.secondaryText, { color: palette.red }]}>Sign out</Text>
-          </Pressable>
-
-          <Text style={[styles.legal, { color: palette.quiet }]}>
-            Reading Inner Circle Nepal never needs an account. Signing out leaves the front page,
-            search and your saved stories exactly as they are on this device.
-          </Text>
-
-          <Pressable
-            onPress={confirmDeleteAccount}
-            accessibilityRole="button"
-            accessibilityLabel="Delete your account permanently"
-            style={({ pressed }) => [styles.photoBtn, pressed && styles.pressed]}
-          >
-            <Text style={[styles.photoBtnText, { color: palette.red }]}>Delete account</Text>
-          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
       <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />
@@ -748,7 +501,7 @@ function Shell({ children, onBack }: { children: React.ReactNode; onBack: () => 
           </Svg>
         </Pressable>
         <Text style={[styles.topTitle, { color: palette.ink }]} accessibilityRole="header">
-          Profile
+          Edit profile
         </Text>
       </View>
       {children}

@@ -254,6 +254,34 @@ function AppShell() {
             options={{ animation: "slide_from_right" }}
           />
           <Stack.Screen
+            name="settings/index"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="settings/notifications"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="settings/reading"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="settings/briefing"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="settings/contact"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="settings/about"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="settings/account"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
             name="article/[slug]"
             options={{
               animation: "slide_from_right",

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useOpenSection } from "@/lib/navigation/useOpenSection";
 import type { ArticleCard as ArticleCardType } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
@@ -88,6 +89,7 @@ export function StoryByline({
 
 export function FeaturedStory({ article, style }: FeaturedStoryProps) {
   const router = useRouter();
+  const openSection = useOpenSection();
   const { palette, language } = useTheme();
   const [imageError, setImageError] = useState(false);
 
@@ -100,7 +102,7 @@ export function FeaturedStory({ article, style }: FeaturedStoryProps) {
   };
 
   const openCategory = () => {
-    router.push(`/category/${encodeURIComponent(article.category.slug)}`);
+    openSection(article.category.slug);
   };
 
   return (

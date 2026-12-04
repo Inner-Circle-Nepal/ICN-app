@@ -226,11 +226,15 @@ export async function getArticlesByCategory(
   const sb = getPublicSupabase();
   if (!sb) throw new Error("Supabase is not configured.");
 
-  const category = await getCategoryBySlug(slug);
-  if (!category) return [];
-
+  /*
+   * One request: the card select already joins the section
+   * (`categories!inner`), so the section is filtered by its slug right there.
+   * This used to look the section's id up first (a fetch of every section),
+   * then ask for its stories: two round trips in a row for every page,
+   * including each "load more". An unknown slug simply returns no rows.
+   */
   const { data, error } = await publishedQuery(sb)
-    .eq("category_id", category.id)
+    .eq("category.slug", slug)
     .range(offset, offset + limit - 1);
 
   if (error) throw new Error(error.message);
@@ -242,15 +246,13 @@ export async function countArticlesByCategory(slug: string): Promise<number> {
   const sb = getPublicSupabase();
   if (!sb) return 0;
 
-  const category = await getCategoryBySlug(slug);
-  if (!category) return 0;
-
+  // One request, filtered through the joined section (see getArticlesByCategory).
   const { count, error } = await sb
     .from("articles")
-    .select("id", { count: "exact", head: true })
+    .select("id, category:categories!inner ( slug )", { count: "exact", head: true })
     .eq("status", "published")
     .lte("published_at", NOW())
-    .eq("category_id", category.id);
+    .eq("category.slug", slug);
 
   if (error) return 0;
   return count ?? 0;

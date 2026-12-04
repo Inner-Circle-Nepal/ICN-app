@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -6,51 +6,20 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useOpenSection } from "@/lib/navigation/useOpenSection";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { Category } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
 import { spacing } from "@/theme/tokens";
 import { Logo } from "./Logo";
 import { CategoryChip } from "./CategoryChip";
-import { isClerkConfigured } from "@/constants/config";
-import { useAuth } from "@clerk/expo";
-
-/**
- * The reader's account: their profile when signed in, sign-in otherwise.
- * A separate component so Clerk's hook only runs in builds that have Clerk.
- */
-function AccountButton() {
-  const router = useRouter();
-  const { palette } = useTheme();
-  const { isLoaded, isSignedIn } = useAuth();
-  return (
-    <Pressable
-      // Before Clerk has loaded, the profile page (which waits for it) is the
-      // safe target: it shows the profile, or the sign-in invitation.
-      onPress={() => router.push(isLoaded && !isSignedIn ? "/sign-in" : "/profile")}
-      hitSlop={10}
-      accessibilityRole="button"
-      accessibilityLabel={isSignedIn ? "Your profile" : "Sign in"}
-      style={styles.iconBtn}
-    >
-      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-        <Circle cx={12} cy={8} r={4} stroke={palette.ink} strokeWidth={1.8} />
-        <Path
-          d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"
-          stroke={palette.ink}
-          strokeWidth={1.8}
-          strokeLinecap="round"
-        />
-      </Svg>
-    </Pressable>
-  );
-}
 
 /**
  * Editorial Masthead (`AppHeader`).
  *
  * Mirrors `site/src/components/layout/Header.tsx`:
- *   - Top masthead row: ICN Logo, then Search and the reader's account.
+ *   - Top masthead row: ICN Logo, then Search. The reader's account is the
+ *     You tab.
  *     The EN/नेपाली switch lives in Settings ("Primary Reading Language").
  *   - Optional horizontally scrolling section strip separated by 1px rules
  */
@@ -111,7 +80,6 @@ export function AppHeader({
             </Pressable>
           ) : null}
 
-          {isClerkConfigured ? <AccountButton /> : null}
         </View>
       </View>
 
@@ -122,30 +90,63 @@ export function AppHeader({
             { borderBottomColor: palette.rule },
           ]}
         >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.sectionScrollContent}
-          >
-            {categories.map((cat) => (
-              <CategoryChip
-                key={cat.slug}
-                name={cat.name}
-                nameNe={cat.name_ne}
-                active={activeCategorySlug === cat.slug}
-                onPress={() => {
-                  if (onSelectCategory) {
-                    onSelectCategory(cat.slug);
-                  } else {
-                    router.push(`/category/${encodeURIComponent(cat.slug)}`);
-                  }
-                }}
-              />
-            ))}
-          </ScrollView>
+          <SectionStrip
+            categories={categories}
+            activeCategorySlug={activeCategorySlug}
+            onSelectCategory={onSelectCategory}
+          />
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The section chips. The tapped chip shows as selected in the same frame as
+ * the tap: the strip keeps the tap in its own state and draws from it until
+ * the screen's `activeCategorySlug` catches up. Without this the highlight
+ * waited for the whole screen to re-render with the new section's stories
+ * (the same reason BottomNav keeps a pending tab).
+ */
+function SectionStrip({
+  categories,
+  activeCategorySlug,
+  onSelectCategory,
+}: {
+  categories: Category[];
+  activeCategorySlug?: string;
+  onSelectCategory?: (slug: string) => void;
+}) {
+  const openSection = useOpenSection();
+  // The tap, and what the screen showed when it happened. Drawn only until
+  // the screen moves on (to that section, or to one chosen elsewhere, e.g. a
+  // story's section label), so an old tap never overrides a newer choice.
+  const [pending, setPending] = useState<{ slug: string; from?: string } | null>(null);
+  const shownSlug =
+    pending && pending.from === activeCategorySlug ? pending.slug : activeCategorySlug;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.sectionScrollContent}
+    >
+      {categories.map((cat) => (
+        <CategoryChip
+          key={cat.slug}
+          name={cat.name}
+          nameNe={cat.name_ne}
+          active={shownSlug === cat.slug}
+          onPress={() => {
+            if (onSelectCategory) {
+              setPending({ slug: cat.slug, from: activeCategorySlug });
+              onSelectCategory(cat.slug);
+            } else {
+              openSection(cat.slug);
+            }
+          }}
+        />
+      ))}
+    </ScrollView>
   );
 }
 

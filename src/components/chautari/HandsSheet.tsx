@@ -1,5 +1,11 @@
 import React from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Reanimated, {
+  FadeIn,
+  FadeOutLeft,
+  LayoutAnimationConfig,
+  LinearTransition,
+} from "react-native-reanimated";
 
 import type { RoomMember } from "@/features/chautari/useChautariRoom";
 import { useTheme } from "@/hooks/useTheme";
@@ -38,12 +44,21 @@ export function HandsSheet({
           No hands up right now. Raised hands appear here as they come in.
         </Text>
       ) : (
-        <FlatList
+        // A raised hand slides in; one that's approved, declined or lowered
+        // slides out and the rest close up (Reanimated). Hands already up
+        // when the sheet opens don't animate.
+        <LayoutAnimationConfig skipEntering>
+        <Reanimated.FlatList
           data={hands}
+          itemLayoutAnimation={LinearTransition.duration(220)}
           keyExtractor={(m) => m.identity}
           style={[styles.list, { borderTopColor: palette.rule }]}
           renderItem={({ item }) => (
-            <View style={[styles.row, { borderBottomColor: palette.rule }]}>
+            <Reanimated.View
+              entering={FadeIn.duration(220)}
+              exiting={FadeOutLeft.duration(200)}
+              style={[styles.row, { borderBottomColor: palette.rule }]}
+            >
               <Avatar name={item.name} size="sm" imageUrl={item.avatarUrl} />
               <View style={styles.who}>
                 <Text style={[styles.name, { color: palette.ink }]} numberOfLines={1}>
@@ -79,9 +94,10 @@ export function HandsSheet({
               >
                 <Text style={[styles.btnText, { color: palette.paper }]}>Accept</Text>
               </Pressable>
-            </View>
+            </Reanimated.View>
           )}
         />
+        </LayoutAnimationConfig>
       )}
     </BottomSheet>
   );

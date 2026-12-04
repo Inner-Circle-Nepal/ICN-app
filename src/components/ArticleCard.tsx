@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useOpenSection } from "@/lib/navigation/useOpenSection";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ArticleCard as ArticleCardType } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
@@ -29,6 +30,7 @@ export function ArticleCard({
   style,
 }: ArticleCardProps) {
   const router = useRouter();
+  const openSection = useOpenSection();
   const queryClient = useQueryClient();
   const { palette, language } = useTheme();
   const [imageError, setImageError] = useState(false);
@@ -46,7 +48,7 @@ export function ArticleCard({
   };
 
   const openCategory = () => {
-    router.push(`/category/${encodeURIComponent(article.category.slug)}`);
+    openSection(article.category.slug);
   };
 
   return (
