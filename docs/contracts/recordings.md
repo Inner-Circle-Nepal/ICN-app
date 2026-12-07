@@ -1,4 +1,5 @@
 ---
+covers-app: src/lib/api/chautari.ts, src/features/chautari/roomEvents.ts
 covers-site: src/app/api/chautari/recording*/**, src/app/api/reader/recordings/**, src/app/api/recordings/**, src/lib/chautari/recording*.ts, src/lib/chautari/egress.ts, src/app/api/cron/chautari-recordings/**, src/app/api/cron/chautari-health/**, supabase/2026-12-chautari-recordings.sql, infra/livekit/**
 ---
 

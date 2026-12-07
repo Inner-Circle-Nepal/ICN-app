@@ -48,6 +48,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch || true",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
