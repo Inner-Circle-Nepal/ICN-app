@@ -1,6 +1,10 @@
 {
-  "enabledPlugins": {
-    "expo@claude-plugins-official": true
+  "permissions": {
+    "deny": [
+      "NotebookEdit",
+      "ReportFindings",
+      "SendFeedback"
+    ]
   },
   "disableClaudeAiConnectors": true,
   "skillOverrides": {
@@ -23,13 +27,6 @@
     "code-review": "off",
     "simplify": "off",
     "schedule": "off"
-  },
-  "permissions": {
-    "deny": [
-      "NotebookEdit",
-      "ReportFindings",
-      "SendFeedback"
-    ]
   },
   "hooks": {
     "SessionStart": [
@@ -146,5 +143,9 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "expo@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true
   }
 }
