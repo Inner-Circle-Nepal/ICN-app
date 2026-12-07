@@ -9,7 +9,27 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start || true",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 1 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 2 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 3 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 4 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 5 || true",
             "timeout": 10
           }
         ]
@@ -54,7 +74,22 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch || true",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 1 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 2 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 3 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 4 || true",
             "timeout": 10
           }
         ]
