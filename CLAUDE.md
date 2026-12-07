@@ -38,10 +38,10 @@ Android can be built on this laptop (JDK 17 and `~/Android/Sdk` are installed); 
 
 ## Parallel sessions and shared resources
 
-Several Claude Code sessions may work on ICN at once, each in its own git worktree of this repo (`git worktree add ../ICN-app-<topic> -b feat/<topic>`, then `npm ci`; site work also starts from here). Things that exist only once are queued by `icn-lock` (`~/Desktop/ICN/tools/icn-lock`) through the hooks in `.claude/settings.json`:
+Three Claude Code sessions work on ICN, each started in its own fixed git worktree (`icn-agents` opens all three in kitty tabs): **Agent-1-UI** in `../ICN-app-ui`, **Agent-2-Backend** in `../ICN-app-backend` (editing the site in `../../site/site-backend`), and **Agent-3-Coordinator** in this main folder on `main`. A task is a new branch inside the agent's own worktree (`git switch -c feat/<task> main`), not a new worktree. The session-start hook (`icn-context`, `~/Desktop/ICN/tools/`) tells each session which agent it is and gives it its handoff and current task. Things that exist only once are queued by `icn-lock` (`~/Desktop/ICN/tools/icn-lock`) through the hooks in `.claude/settings.json`:
 - `lab`: the phone, adb, Metro, bots and the whole local backend (Supabase, LiveKit, the local site server, the recording test).
 - `droplet`: ssh/scp/rsync to `icn`.
-- `vault`: writes to the notes vault (released at the end of each turn).
+- `vault`: writes to the shared parts of the notes vault (released at the end of each turn). An agent's own vault folder is not locked.
 - `git-main`: merging and pushing (released at the end of each turn).
 
 Rules:
@@ -67,11 +67,12 @@ A full copy of the backend runs on this laptop so pushes, rooms and follows can 
 ## Notes vault (Obsidian)
 
 `/home/setobagh/Desktop/ICN/ProjectInfo/ICN-app/` is the project's Obsidian vault, outside both repos and part of the working routine:
-- `Developer Education/`: numbered conceptual notes (`NN-topic.md`), indexed in `00-README.md`. After a piece of work that taught something new, add or extend a note: generalised lessons and why, not a changelog of edits; a short command table at the end.
-- `Deferred work/`: deferred work and open items, numbered by topic. Check it before starting new work, and add anything the user postpones.
-- `Where we left off/where-we-left-off.md`: only the context of the last session (state of repos, builds, stores, and what is next). Read it first in a new session; rewrite it at the end of one.
-- `Feature Requests.md`: feature requests from Sudip Dai and readers, noted by the user. Strike items through when shipped.
+- `PROTOCOL.md`: how the three agents use the vault. The session-start hook puts it in your context, with your `HANDOFF.md` and current task; follow it.
+- `Agent-1-UI/`, `Agent-2-Backend/`: each agent's `CurrentWork/` (one task file per task, fixed headings), `CompletedWork/`, `HANDOFF.md` and `INBOX.md`.
+- `Agent-3-Coordinator/BiggerPIcture/`: the global context, written only by the coordinator: `Categories.md`, `Roadmap.md`, and `Completed/<Category>/` and `Deferred/<Category>/` (finished and postponed work, split from completed task files). Read it through `icn-context related <Category>` and `icn-context deferred [Category]` before starting work in an area.
 - `Commands/`: command references (indexed in `00-README.md`).
+- `Dev_Only/` (Developer Education notes, `Feature Requests.md`, the handover reference) is the user's: don't read it. Write there only when the user asks: a Developer Education note is generalised lessons and why, not a changelog of edits, with a short command table at the end; a shipped feature request is struck through.
+- `Archive/` and the old `Deferred work/`, `Where we left off/`, `Today.md` and `Work plan and lanes.md` are frozen while they are migrated: don't write to them.
 
 Never write secrets or personal email addresses there.
 

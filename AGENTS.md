@@ -43,4 +43,4 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Project notes
 
-The Obsidian vault at `/home/setobagh/Desktop/ICN/ProjectInfo/ICN-app/` holds the learning notes (`Developer Education/`), the backlog (`Deferred work/`), the last session's context (`Where we left off/`), feature requests and command references. See the "Notes vault" section of `CLAUDE.md` for how they are kept.
+The Obsidian vault at `/home/setobagh/Desktop/ICN/ProjectInfo/ICN-app/` holds each agent's task files and handoff (`Agent-1-UI/`, `Agent-2-Backend/`), the global record of finished and postponed work (`Agent-3-Coordinator/BiggerPIcture/`), and command references. `PROTOCOL.md` there says how they are kept; see also the "Notes vault" section of `CLAUDE.md`.
