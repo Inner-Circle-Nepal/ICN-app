@@ -23,6 +23,10 @@
 create table if not exists public.reader_posts (
   id              uuid primary key default gen_random_uuid(),
   author_clerk_id text not null,
+  -- What it is. Kept separately from the columns below because a shared
+  -- story can be taken down later (article_id becomes null) and the post
+  -- must still say it was a story.
+  kind            text not null check (kind in ('text', 'story', 'recording')),
   -- The words, or the comment on a shared story. Null when there are none.
   body            text check (body is null or char_length(body) between 1 and 500),
   -- Paths in the public `reader-post-photos` bucket, written by the site:
@@ -38,12 +42,13 @@ create table if not exists public.reader_posts (
   deleted_reason  text
                   check (deleted_reason is null or deleted_reason in ('author', 'unpublished', 'staff')),
   check ((deleted_at is null) = (deleted_reason is null)),
-  -- A story card stands alone (with its comment); so does a recording.
-  check (article_id is null or cardinality(photos) = 0),
-  check (recording_id is null or (cardinality(photos) = 0 and article_id is null)),
-  -- Something to show. (A story's comment may be empty; the card is the post.)
-  check (
-    body is not null or cardinality(photos) > 0 or article_id is not null or recording_id is not null
+  -- text: words and/or photos. story: a card (its comment optional), no
+  -- photos. recording: a published recording, nothing else.
+  constraint reader_posts_kind_shape check (
+    (kind = 'text' and (body is not null or cardinality(photos) > 0)
+                   and article_id is null and recording_id is null)
+    or (kind = 'story' and cardinality(photos) = 0 and recording_id is null)
+    or (kind = 'recording' and cardinality(photos) = 0 and article_id is null and body is null)
   )
 );
 
@@ -152,8 +157,8 @@ set search_path = public, pg_temp
 as $$
 begin
   if new.published_at is not null and new.deleted_at is null then
-    insert into public.reader_posts (author_clerk_id, recording_id, created_at)
-    values (new.host_clerk_id, new.id, new.published_at)
+    insert into public.reader_posts (author_clerk_id, kind, recording_id, created_at)
+    values (new.host_clerk_id, 'recording', new.id, new.published_at)
     on conflict (recording_id) do update
       set deleted_at = null, deleted_reason = null, created_at = excluded.created_at
       where public.reader_posts.deleted_at is not null;
