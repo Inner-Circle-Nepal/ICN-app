@@ -2,6 +2,35 @@
   "enabledPlugins": {
     "expo@claude-plugins-official": true
   },
+  "disableClaudeAiConnectors": true,
+  "skillOverrides": {
+    "built-in-browser": "off",
+    "chrome-browser": "off",
+    "computer-use": "off",
+    "deep-research": "off",
+    "docs": "off",
+    "docx": "off",
+    "pdf": "off",
+    "pptx": "off",
+    "xlsx": "off",
+    "google-workspace": "off",
+    "import-memory": "off",
+    "morning": "off",
+    "dataviz": "off",
+    "claude-api": "off",
+    "claude-approvals": "off",
+    "plugin-authoring": "off",
+    "code-review": "off",
+    "simplify": "off",
+    "schedule": "off"
+  },
+  "permissions": {
+    "deny": [
+      "NotebookEdit",
+      "ReportFindings",
+      "SendFeedback"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
