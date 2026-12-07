@@ -1,5 +1,5 @@
 import React from "react";
-import Svg, { Path, Rect } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 /** Icons for the Chautari room, drawn at the 1.7 stroke the tab bar uses. */
 
@@ -77,6 +77,29 @@ export function LockIcon({
         strokeLinecap="round"
       />
       <Path d="M12 14.5v2.5" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/**
+ * Record: a ring with a dot. While recording, the dot is the recording red
+ * and the ring stays ink, so "this room is being recorded" reads at a glance.
+ */
+export function RecordIcon({
+  size = 20,
+  color,
+  recording,
+  recordingColor,
+}: {
+  size?: number;
+  color: string;
+  recording: boolean;
+  recordingColor: string;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={12} r={8.5} stroke={color} strokeWidth={1.7} />
+      <Circle cx={12} cy={12} r={recording ? 4.5 : 3.5} fill={recording ? recordingColor : color} />
     </Svg>
   );
 }

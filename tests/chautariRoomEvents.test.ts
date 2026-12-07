@@ -43,4 +43,17 @@ describe("decodeRoomEvent", () => {
     expect(decodeRoomEvent(bytes({ type: "closing" }))).toBeNull();
     expect(decodeRoomEvent(bytes({ type: "closing", reason: "host" }))).toBeNull();
   });
+
+  it("reads recording starting and ending, and nothing half-formed", () => {
+    expect(decodeRoomEvent(bytes({ type: "recording", active: true }))).toEqual({
+      type: "recording",
+      active: true,
+    });
+    expect(decodeRoomEvent(bytes({ type: "recording", active: false }))).toEqual({
+      type: "recording",
+      active: false,
+    });
+    expect(decodeRoomEvent(bytes({ type: "recording" }))).toBeNull();
+    expect(decodeRoomEvent(bytes({ type: "recording", active: "yes" }))).toBeNull();
+  });
 });

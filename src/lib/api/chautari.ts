@@ -34,6 +34,8 @@ export interface DiscoverRoom {
   hostAvatarUrl?: string | null;
   /** Listed, but joining means an invite or asking (older servers: absent). */
   inviteOnly?: boolean;
+  /** Being recorded right now (servers with recordings; absent before). */
+  recording?: boolean;
 }
 
 /** A person shown on a room's details: its host or a moderator. */
@@ -56,6 +58,8 @@ export interface RoomDetails {
   inviteOnly?: boolean;
   /** Anyone in the room may invite their own followers. */
   membersCanInvite?: boolean;
+  /** Being recorded right now (servers with recordings; absent before). */
+  recording?: boolean;
   host: RoomPerson;
   moderators: RoomPerson[];
 }
@@ -80,6 +84,10 @@ export interface JoinGrant {
   canPublish: boolean;
   expiresInSeconds: number;
   room: { slug: string; title: string; status: RoomStatus };
+  /** The room is being recorded as you join. */
+  recording?: boolean;
+  /** You already agreed to be recorded in this room (asked once per room). */
+  recordingConsent?: boolean;
 }
 
 /** A failure the UI can explain without guessing. */
@@ -554,4 +562,26 @@ export async function sendReaction(
     getToken,
   );
   return res.accepted ?? count;
+}
+
+/**
+ * Start or stop recording a live room: the host or a moderator in it. The
+ * server answers whether it is now recording; every app in the room hears it
+ * as a `recording` room event. Refusals: `already_recording`, `not_recording`,
+ * `recording_busy` (the server is at its limit), `recording_unavailable`,
+ * `not_host`, `room_ended`; each with a message to show.
+ */
+export async function setRecording(
+  getToken: GetToken,
+  slug: string,
+  action: "start" | "stop",
+): Promise<{ recording: boolean }> {
+  const res = await call<{ recording: boolean }>(
+    "/api/chautari/recording",
+    { method: "POST", body: JSON.stringify({ roomSlug: slug, action }) },
+    getToken,
+    // Starting asks LiveKit to start the recorder, which can take a moment.
+    15_000,
+  );
+  return { recording: res.recording === true };
 }

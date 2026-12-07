@@ -19,7 +19,9 @@ export type RoomEventPacket =
       avatarUrl: string | null;
     }
   | { type: "join_requests_changed" }
-  | { type: "closing"; reason: "unattended" };
+  | { type: "closing"; reason: "unattended" }
+  /** Recording started (`active`) or ended: Stop, the room closing, or the recorder failing. */
+  | { type: "recording"; active: boolean };
 
 const text = (v: unknown, max: number): string | null =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
@@ -45,6 +47,7 @@ export function decodeRoomEvent(payload: Uint8Array): RoomEventPacket | null {
     }
     if (p.type === "join_requests_changed") return { type: "join_requests_changed" };
     if (p.type === "closing" && p.reason === "unattended") return { type: "closing", reason: "unattended" };
+    if (p.type === "recording" && typeof p.active === "boolean") return { type: "recording", active: p.active };
   } catch {
     /* not ours */
   }

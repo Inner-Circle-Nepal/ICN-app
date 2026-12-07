@@ -32,6 +32,7 @@ import {
   playRoomEffect,
   setHandRaised,
   startRoom,
+  setRecording,
   updateRoomSettings,
   type ModerationAction,
   type RoomDetails,
@@ -65,7 +66,7 @@ import { RoomControls } from "@/components/chautari/RoomControls";
 import { InviteSheet } from "@/components/chautari/InviteSheet";
 import { AskToJoin } from "@/components/chautari/AskToJoin";
 import { JoinRequestsSheet, JoinRequestsStrip } from "@/components/chautari/JoinRequests";
-import { LockIcon } from "@/components/chautari/RoomIcons";
+import { LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
 import { useJoinRequests } from "@/features/chautari/useJoinRequests";
 import { PersonSheet } from "@/components/chautari/PersonSheet";
 import { HandsSheet } from "@/components/chautari/HandsSheet";
@@ -682,14 +683,71 @@ function ChautariRoomScreenActive() {
     },
     [getToken, slug, queryClient, toast],
   );
+  /*
+   * Recording. The host or a moderator starts and stops it from the top bar;
+   * everyone sees REC in the status strip. The state lives on the room's
+   * details (`recording`) and follows the server's `recording` room event,
+   * which also arrives when the room closes or the recorder fails.
+   */
+  const recording = roomDetails?.recording === true;
+  const [recordingBusy, setRecordingBusy] = useState(false);
+  const showRecording = useCallback(
+    (on: boolean) =>
+      queryClient.setQueriesData<{ room: RoomDetails; canStart: boolean }>(
+        { queryKey: ["chautari-room", slug] },
+        (d) => (d ? { ...d, room: { ...d.room, recording: on } } : d),
+      ),
+    [queryClient, slug],
+  );
+
   const { onRoomEvent } = room;
   useEffect(
     () =>
       onRoomEvent((event) => {
         if (event.type === "settings") void queryClient.invalidateQueries({ queryKey: ["chautari-room", slug] });
+        if (event.type === "recording") showRecording(event.active);
       }),
-    [onRoomEvent, queryClient, slug],
+    [onRoomEvent, queryClient, slug, showRecording],
   );
+
+  const askToggleRecording = useCallback(() => {
+    const starting = !recording;
+    setConfirm({
+      title: starting ? "Start recording?" : "Stop recording?",
+      message: starting
+        ? `Everyone in the room is told it's being recorded. People on stage who haven't agreed to be recorded are muted until they do. ${
+            isHost ? "You'll find the recording in Your recordings." : "Only the host gets the recording."
+          }`
+        : `The recording stops and is saved${isHost ? " to Your recordings" : " for the host"}.`,
+      cancelLabel: starting ? "Not now" : "Keep recording",
+      confirmLabel: starting ? "Start recording" : "Stop recording",
+      onConfirm: async () => {
+        setRecordingBusy(true);
+        try {
+          const res = await setRecording(getToken, slug, starting ? "start" : "stop");
+          showRecording(res.recording);
+          toast.show({
+            icon: "check",
+            message: res.recording ? "Recording started." : "Recording stopped and saved.",
+          });
+        } catch (e) {
+          // Already in the state asked for (someone else pressed it): show that.
+          if (e instanceof ChautariError && e.reason === "already_recording") showRecording(true);
+          if (e instanceof ChautariError && e.reason === "not_recording") showRecording(false);
+          toast.show({
+            icon: "info",
+            message: e instanceof ChautariError ? e.message : "Couldn't change the recording. Try again.",
+          });
+        } finally {
+          setRecordingBusy(false);
+        }
+      },
+    });
+  }, [recording, isHost, getToken, slug, showRecording, toast]);
+  const record =
+    canModerate && room.phase === "connected"
+      ? { recording, busy: recordingBusy, onToggle: askToggleRecording }
+      : null;
   const lock = canChangeSettings
     ? {
         locked: inviteOnly,
@@ -974,11 +1032,12 @@ function ChautariRoomScreenActive() {
   const onAir = room.phase === "connected" && room.identity ? ticker : null;
 
   return (
-    <Shell onBack={back} onShare={share} title={title} lock={lock}>
+    <Shell onBack={back} onShare={share} title={title} lock={lock} record={record}>
       <LiveChyron
         phase={room.phase}
         onAir={onAir}
         inRoom={room.members.length}
+        recording={recording}
         palette={palette}
       />
 
@@ -1266,6 +1325,7 @@ function Shell({
   onShare,
   title,
   lock = null,
+  record,
 }: {
   children?: React.ReactNode;
   onBack: () => void;
@@ -1277,6 +1337,8 @@ function Shell({
    * invite only, so readers know why some can't get in.
    */
   lock?: { locked: boolean; busy: boolean; onToggle?: () => void } | null;
+  /** Start or stop recording: the host and moderators in a live room. */
+  record?: { recording: boolean; busy: boolean; onToggle: () => void } | null;
 }) {
   const { palette } = useTheme();
   return (
@@ -1307,6 +1369,28 @@ function Shell({
         >
           {title}
         </Text>
+        {record ? (
+          <Pressable
+            onPress={record.onToggle}
+            disabled={record.busy}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={record.recording ? "Stop recording" : "Start recording"}
+            accessibilityState={{ busy: record.busy }}
+            style={({ pressed }) => [styles.lockBtn, (pressed || record.busy) && styles.lockBtnPressed]}
+          >
+            {record.busy ? (
+              <ActivityIndicator size="small" color={palette.ink} />
+            ) : (
+              <RecordIcon
+                color={palette.ink}
+                recordingColor={palette.red}
+                recording={record.recording}
+                size={20}
+              />
+            )}
+          </Pressable>
+        ) : null}
         {lock?.onToggle ? (
           <Pressable
             onPress={lock.onToggle}
@@ -1368,13 +1452,24 @@ function LiveChyron({
   phase,
   onAir,
   inRoom,
+  recording,
   palette,
 }: {
   phase: string;
   onAir: string | null;
   inRoom: number;
+  recording: boolean;
   palette: ThemePalette;
 }) {
+  // Told, not only shown: recording starting or stopping is announced.
+  const wasRecording = useRef(recording);
+  useEffect(() => {
+    if (recording === wasRecording.current) return;
+    wasRecording.current = recording;
+    AccessibilityInfo.announceForAccessibility(
+      recording ? "This room is now being recorded." : "Recording stopped.",
+    );
+  }, [recording]);
   const reconnecting = phase === "reconnecting";
 
   /*
@@ -1426,6 +1521,18 @@ function LiveChyron({
       ) : (
         <View style={[styles.chyronDot, { backgroundColor: palette.red }]} />
       )}
+      {recording ? (
+        <View
+          style={[styles.recBadge, { borderColor: reconnecting ? palette.onCaution : palette.red }]}
+          accessible
+          accessibilityLabel="Being recorded"
+        >
+          <View style={[styles.recDot, { backgroundColor: palette.red }]} />
+          <Text style={[styles.recText, { color: reconnecting ? palette.onCaution : palette.paper }]}>
+            REC
+          </Text>
+        </View>
+      ) : null}
       <Text
         style={[styles.chyronText, { color: reconnecting ? palette.onCaution : palette.paper }]}
         numberOfLines={1}
@@ -1488,6 +1595,22 @@ function SectionHeader({
 /* ------------------------------------------------------------------- styles */
 
 const styles = StyleSheet.create({
+  recBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    marginRight: 8,
+  },
+  recDot: { width: 6, height: 6, borderRadius: 3 },
+  recText: {
+    fontFamily: fontFamilies.sansMedium,
+    fontSize: 10,
+    letterSpacing: 1.2,
+  },
   authLoading: { flex: 1, alignItems: "center", justifyContent: "center" },
   effectLine: {
     alignSelf: "center",

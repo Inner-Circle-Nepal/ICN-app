@@ -33,6 +33,7 @@ export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: (
         `${room.listeners} listening, ${room.speakers} on stage`,
         room.isFull ? "Room is full" : null,
         room.inviteOnly ? "Invite only: ask to join, or come in if you're invited" : null,
+        room.recording ? "Being recorded" : null,
       ]
         .filter(Boolean)
         .join(". ")}
@@ -45,11 +46,11 @@ export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: (
       {room.bannerUrl ? (
         <View>
           <Image source={{ uri: room.bannerUrl }} style={styles.cover} contentFit="cover" transition={150} />
-          <LiveTag onAir={onAir} style={styles.tagOnCover} />
+          <LiveTag onAir={onAir} recording={room.recording === true} style={styles.tagOnCover} />
         </View>
       ) : (
         <View style={styles.liveTagRow}>
-          <LiveTag onAir={onAir} />
+          <LiveTag onAir={onAir} recording={room.recording === true} />
         </View>
       )}
 
@@ -93,12 +94,29 @@ export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: (
   );
 }
 
-function LiveTag({ onAir, style }: { onAir: string | null; style?: object }) {
+/** "Live", and beside it "REC" while the room is being recorded. */
+function LiveTag({
+  onAir,
+  recording = false,
+  style,
+}: {
+  onAir: string | null;
+  recording?: boolean;
+  style?: object;
+}) {
   const { palette } = useTheme();
   return (
-    <View style={[styles.liveTag, { backgroundColor: palette.red }, style]}>
-      <View style={styles.liveTagDot} />
-      <Text style={styles.liveTagText}>Live{onAir ? ` · ${onAir}` : ""}</Text>
+    <View style={[styles.tagRow, style]}>
+      <View style={[styles.liveTag, { backgroundColor: palette.red }]}>
+        <View style={styles.liveTagDot} />
+        <Text style={styles.liveTagText}>Live{onAir ? ` · ${onAir}` : ""}</Text>
+      </View>
+      {recording ? (
+        <View style={[styles.liveTag, { backgroundColor: palette.ink }]}>
+          <View style={[styles.liveTagDot, { backgroundColor: palette.red }]} />
+          <Text style={[styles.liveTagText, { color: palette.paper }]}>Rec</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -221,6 +239,7 @@ const styles = StyleSheet.create({
   cover: { width: "100%", aspectRatio: 16 / 9 },
   tagOnCover: { position: "absolute", left: 12, top: 12 },
   liveTagRow: { paddingHorizontal: 14, paddingTop: 14 },
+  tagRow: { flexDirection: "row", gap: 6, alignSelf: "flex-start" },
   liveTag: {
     alignSelf: "flex-start",
     flexDirection: "row",
