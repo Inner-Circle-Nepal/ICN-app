@@ -1,0 +1,37 @@
+---
+covers-app: src/lib/api/**
+covers-site: src/app/api/**
+---
+
+# Contract map
+
+## Backend contracts the app depends on
+
+Behaviour that spans the site repo, Supabase and the app. Change both sides together.
+
+### Map: everything the app calls
+
+| What | Where | Client |
+|---|---|---|
+| Articles, categories, tags, authors, `article_tags` (reads); `increment_article_views` RPC | Supabase, anon key | `src/lib/api/queries.ts` |
+| Story images (resized) | Site `GET /_next/image?url=…&w=…&q=…` (Next.js optimizer on the droplet; widths 32/384/828/1080 must be in the site's `deviceSizes`/`imageSizes`), `Accept: image/webp` | `src/utils/images.ts` (`sizedImageUrl`, `imageSource`) |
+| Original image files | `https://media.icn.news/<bucket>/<path>` (Caddy on the droplet forwards to the current storage; older stories still name a Supabase project) | stored addresses |
+| Which database to read; minimum version | Site `GET /api/app/version` (public) | `appVersion.ts`, `useAppVersionInfo` |
+| Forex | Supabase `forex_rates` (filled by the site's `/api/cron/forex`), falling back to Nepal Rastra Bank's API directly | `forex.ts` |
+| NEPSE | YoNEPSE's public JSON on GitHub (raw + Pages mirror); not our backend | `nepse.ts` |
+| Newsletter signup, contact desk | Site `POST /api/newsletter`, `POST /api/contact`, falling back to direct inserts into `subscribers` / `contact_messages` | `newsletter.ts` |
+| Push tokens and per-type opt-ins | Supabase RPCs | `pushRegistry.ts` |
+| Which reader a phone's push token belongs to | Site `POST`/`DELETE /api/reader/push-token` (Clerk bearer) | `readerProfile.ts`, `PushAccountLink.tsx` |
+| Reader profiles, follows | Site `/api/reader/*` (Clerk bearer) | `readerProfile.ts` |
+| People search, @handle dropdowns | Supabase RPC `search_reader_profiles` (anon key; `supabase/legacy-migrations/20261118_reader_profile_search.sql`) | `readerSearch.ts` |
+| Chautari | Site `/api/chautari/*` at `CHAUTARI_API_URL` (Clerk bearer) | `chautari.ts` |
+| Reports | Site `POST /api/reader/report` (Clerk bearer) | `readerProfile.ts` |
+| Coins: wallet, confirming a purchase | Site `GET /api/reader/wallet`, `POST /api/payments/confirm` (Clerk bearer) | `readerProfile.ts` |
+| Buying coins | RevenueCat SDK (`react-native-purchases`), only through `src/lib/billing/` | `billing` |
+| Gifts | Site `POST /api/chautari/gift` (Clerk bearer) | `chautari.ts` |
+| Host earnings (points, per room, top supporters) | Site `GET /api/reader/earnings` (Clerk bearer) | `readerProfile.ts`, shown on `app/chautari/earn.tsx` |
+| Recording: start/stop, stage consent (`feat/recording`) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | not yet |
+| The host's recordings: list, play, share, publish, delete (`feat/recording`) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | not yet |
+| A shared recording (`feat/recording`) | Site `GET /api/recordings/shared/[token]` (public) | not yet |
+
+Site routes the app does **not** use (web or staff only): `ads/*`, `cron/*` (digest, forex, timesheets; guarded by `CRON_SECRET`), `edition`, `market/nepse`, `newsletter/unsubscribe`, `push/subscribe` (Web Push for browsers), `reader/newsletter`, `reader/preferences` (edition stored in Clerk `publicMetadata`), `search`, `track`, and everything under `/admin`.
