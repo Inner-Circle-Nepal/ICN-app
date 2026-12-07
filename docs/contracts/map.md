@@ -29,6 +29,7 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Coins: wallet, confirming a purchase | Site `GET /api/reader/wallet`, `POST /api/payments/confirm` (Clerk bearer) | `readerProfile.ts` |
 | Buying coins | RevenueCat SDK (`react-native-purchases`), only through `src/lib/billing/` | `billing` |
 | Gifts | Site `POST /api/chautari/gift` (Clerk bearer) | `chautari.ts` |
+| A room's supporters; for its host, the gift timeline and totals | Site `GET /api/chautari/rooms/[slug]/gifts` (Clerk bearer) | `chautari.ts` (`getRoomSupporters`), `useRoomSupporters` |
 | Host earnings (points, per room, top supporters) | Site `GET /api/reader/earnings` (Clerk bearer) | `readerProfile.ts`, shown on `app/chautari/earn.tsx` |
 | Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | not yet |
 | The host's recordings: list, play, share, publish, delete (not deployed yet) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | not yet |
