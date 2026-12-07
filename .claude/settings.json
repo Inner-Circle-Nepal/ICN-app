@@ -9,7 +9,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/Desktop/ICN/ProjectInfo/ICN-app/Where we left off/where-we-left-off.md\"; [ -f \"$f\" ] && cat \"$f\" || true",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook prompt || true",
             "timeout": 10
           }
         ]
