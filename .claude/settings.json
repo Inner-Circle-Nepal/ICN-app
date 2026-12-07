@@ -3,6 +3,18 @@
     "expo@claude-plugins-official": true
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/Desktop/ICN/ProjectInfo/ICN-app/Where we left off/where-we-left-off.md\"; [ -f \"$f\" ] && cat \"$f\" || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|Edit|Write|NotebookEdit|MultiEdit",
