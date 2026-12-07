@@ -54,7 +54,7 @@ Rules:
 - `Agent-3-Coordinator/BiggerPIcture/`: the global context, written only by the coordinator: `Categories.md`, `Roadmap.md`, and `Completed/<Category>/` and `Deferred/<Category>/` (finished and postponed work, split from completed task files). Read it through `icn-context related <Category>` and `icn-context deferred [Category]` before starting work in an area.
 - `Commands/`: command references (indexed in `00-README.md`).
 - `Dev_Only/` (Developer Education notes, `Feature Requests.md`, the handover reference) is the user's: don't read it. Write there only when the user asks: a Developer Education note is generalised lessons and why, not a changelog of edits, with a short command table at the end; a shipped feature request is struck through.
-- `Archive/` and the old `Deferred work/`, `Where we left off/`, `Today.md` and `Work plan and lanes.md` are frozen while they are migrated: don't write to them.
+- `Archive/` holds the old notes (`Deferred work/`, `Where we left off/`, `Past Tasks/`, `Today.md`, `Work plan and lanes.md`), all migrated into `BiggerPIcture/`; `Archive/MIGRATION.md` maps each old section to its new file. Don't write there.
 
 Never write secrets or personal email addresses there.
 
