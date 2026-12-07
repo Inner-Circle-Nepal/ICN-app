@@ -1,6 +1,32 @@
 {
-  "enabledPlugins": {
-    "expo@claude-plugins-official": true
+  "permissions": {
+    "deny": [
+      "NotebookEdit",
+      "ReportFindings",
+      "SendFeedback"
+    ]
+  },
+  "disableClaudeAiConnectors": true,
+  "skillOverrides": {
+    "built-in-browser": "off",
+    "chrome-browser": "off",
+    "computer-use": "off",
+    "deep-research": "off",
+    "docs": "off",
+    "docx": "off",
+    "pdf": "off",
+    "pptx": "off",
+    "xlsx": "off",
+    "google-workspace": "off",
+    "import-memory": "off",
+    "morning": "off",
+    "dataviz": "off",
+    "claude-api": "off",
+    "claude-approvals": "off",
+    "plugin-authoring": "off",
+    "code-review": "off",
+    "simplify": "off",
+    "schedule": "off"
   },
   "hooks": {
     "SessionStart": [
@@ -9,7 +35,27 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start || true",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 1 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 2 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 3 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 4 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook session-start 5 || true",
             "timeout": 10
           }
         ]
@@ -48,6 +94,31 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 1 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 2 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 3 || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "command -v icn-context >/dev/null 2>&1 && icn-context hook touch 4 || true",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -72,5 +143,8 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
   }
 }
