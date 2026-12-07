@@ -30,8 +30,8 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Buying coins | RevenueCat SDK (`react-native-purchases`), only through `src/lib/billing/` | `billing` |
 | Gifts | Site `POST /api/chautari/gift` (Clerk bearer) | `chautari.ts` |
 | Host earnings (points, per room, top supporters) | Site `GET /api/reader/earnings` (Clerk bearer) | `readerProfile.ts`, shown on `app/chautari/earn.tsx` |
-| Recording: start/stop, stage consent (`feat/recording`) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | not yet |
-| The host's recordings: list, play, share, publish, delete (`feat/recording`) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | not yet |
-| A shared recording (`feat/recording`) | Site `GET /api/recordings/shared/[token]` (public) | not yet |
+| Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | not yet |
+| The host's recordings: list, play, share, publish, delete (not deployed yet) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | not yet |
+| A shared recording (not deployed yet) | Site `GET /api/recordings/shared/[token]` (public) | not yet |
 
 Site routes the app does **not** use (web or staff only): `ads/*`, `cron/*` (digest, forex, timesheets; guarded by `CRON_SECRET`), `edition`, `market/nepse`, `newsletter/unsubscribe`, `push/subscribe` (Web Push for browsers), `reader/newsletter`, `reader/preferences` (edition stored in Clerk `publicMetadata`), `search`, `track`, and everything under `/admin`.

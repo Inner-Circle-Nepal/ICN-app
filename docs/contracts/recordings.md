@@ -4,7 +4,7 @@ covers-site: src/app/api/chautari/recording*/**, src/app/api/reader/recordings/*
 
 # Contract: Chautari recordings
 
-### Chautari recordings (site branch `feat/recording`, not in production yet)
+### Chautari recordings (on site `main`, not deployed yet)
 
 Decided 2026-12-04; rules in the site's `authorize.ts` (`decideRecordingControl`, `canManageRecording`, consent in `decideModeration`) and `src/lib/chautari/recordings.ts` (lifecycle). History: `icn-context related Recording`. SQL: site `supabase/2026-12-chautari-recordings.sql` (local copy `supabase/migrations/20261204000000_chautari_recordings.sql`).
 - **Recording** (`POST /api/chautari/recording { roomSlug, action: start | stop }`): the host or a moderator in the live room. LiveKit Egress makes one mixed audio file (Opus 32 kbps OGG) in a **private** bucket. At most `CHAUTARI_MAX_RECORDINGS` (13) at once, claimed atomically by `claim_recording_slot`; refusals `already_recording`, `not_recording`, `recording_busy` (503, also alerts Slack), `recording_unavailable`. Start sends the `recording` room event (`{ type: "recording", active }`, topic `chautari.room`) and mutes stage people who haven't consented; the end (Stop, room closed, recorder failure) sends `active: false`. `discover`, `GET /rooms/[slug]` and the `/token` answer carry `recording` (the token answer also `recordingConsent`).
