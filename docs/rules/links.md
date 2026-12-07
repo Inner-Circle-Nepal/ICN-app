@@ -7,7 +7,6 @@ covers-site: public/.well-known/**, src/app/(site)/chautari/**
 
 ### Links (App Links, Universal Links, notification taps)
 
-Vault note 22 explains the whole path.
 - **Incoming links** from the OS (shared `https://icn.news/...` links, `icn://`) go through `app/+native-intent.tsx` → `systemLinkTarget` in `src/utils/deepLinks.ts`: web paths are rewritten to app routes (`/{section}/{story}` → `/article/{story}`, `/chautari/{slug}` stays), a path it can't read is returned unchanged and lands on `+not-found` (never hand an icn.news link back to the OS, which could loop, and don't open anything from the hook: on a cold start it runs before there's a screen), anything else passes through. It must never throw. There is no `Linking` listener in `_layout.tsx`: that used to open screens twice.
 - **Notification taps** are not OS links: `navigateToUrl` in `_layout.tsx` calls the same `resolveDeepLink`. Specific prefixes (`chautari`, `search`, the reserved words) must stay ahead of the generic `/{section}/{story}` rule.
 - **Which links open the app** is decided by the phone at install time:
