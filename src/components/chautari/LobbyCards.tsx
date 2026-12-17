@@ -94,7 +94,7 @@ export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: (
   );
 }
 
-/** "Live", and beside it "REC" while the room is being recorded. */
+/** "Live", and at the far end "Rec" while the room is being recorded. */
 function LiveTag({
   onAir,
   recording = false,
@@ -237,9 +237,9 @@ const styles = StyleSheet.create({
 
   liveCard: { borderWidth: 1, borderTopWidth: 3, marginTop: 16 },
   cover: { width: "100%", aspectRatio: 16 / 9 },
-  tagOnCover: { position: "absolute", left: 12, top: 12 },
+  tagOnCover: { position: "absolute", left: 12, right: 12, top: 12 },
   liveTagRow: { paddingHorizontal: 14, paddingTop: 14 },
-  tagRow: { flexDirection: "row", gap: 6, alignSelf: "flex-start" },
+  tagRow: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
   liveTag: {
     alignSelf: "flex-start",
     flexDirection: "row",

@@ -83,11 +83,15 @@ export interface JoinGrant {
   role: RoomRole;
   canPublish: boolean;
   expiresInSeconds: number;
-  room: { slug: string; title: string; status: RoomStatus };
-  /** The room is being recorded as you join. */
-  recording?: boolean;
-  /** You already agreed to be recorded in this room (asked once per room). */
-  recordingConsent?: boolean;
+  room: {
+    slug: string;
+    title: string;
+    status: RoomStatus;
+    /** The room is being recorded as you join. */
+    recording?: boolean;
+    /** You already agreed to be recorded in this room (asked once per room). */
+    recordingConsent?: boolean;
+  };
 }
 
 /** A failure the UI can explain without guessing. */

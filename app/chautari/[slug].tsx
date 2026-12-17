@@ -65,6 +65,8 @@ import { ListenerTile, SpeakerTile } from "@/components/chautari/RoomTiles";
 import { RoomControls } from "@/components/chautari/RoomControls";
 import { InviteSheet } from "@/components/chautari/InviteSheet";
 import { AskToJoin } from "@/components/chautari/AskToJoin";
+import { RecordedRoomPrompt } from "@/components/chautari/RecordedRoomPrompt";
+import { recordingJoinStep } from "@/features/chautari/recordingJoin";
 import { JoinRequestsSheet, JoinRequestsStrip } from "@/components/chautari/JoinRequests";
 import { LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
 import { useJoinRequests } from "@/features/chautari/useJoinRequests";
@@ -131,6 +133,8 @@ interface ListenerRow {
 }
 
 const LISTENER_COLUMNS = 4;
+/** Makes the back arrow a full-size target. */
+const BACK_HIT_SLOP = { top: 4, bottom: 4, left: 16, right: 12 };
 /** Our hold on the screen (keep-awake locks are per tag). */
 const KEEP_AWAKE_TAG = "chautari-room";
 
@@ -221,6 +225,7 @@ function ChautariRoomScreenActive() {
     title?: string;
     host?: string;
     live?: string;
+    rec?: string;
   }>();
   const raw = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const slug = raw ? decodeURIComponent(raw) : "";
@@ -228,6 +233,8 @@ function ChautariRoomScreenActive() {
   const hintedHost = typeof params.host === "string" && params.host ? params.host : null;
   // Set by the room list for a room it showed as live (see readyToJoin).
   const hintedLive = params.live === "1";
+  // Likewise for one it showed as being recorded (see recordingJoinStep).
+  const hintedRecording = params.rec === "1";
 
   const { recordChautariOpen } = usePushNudge();
   useEffect(() => {
@@ -311,6 +318,8 @@ function ChautariRoomScreenActive() {
     enabled: Boolean(slug) && authLoaded,
     // A missing room is an answer, not a failure: no point asking again.
     retry: (count, e) => count < 1 && !isRoomNotFound(e),
+    // Whether to ask about the recording rests on this answer: not a cached one.
+    refetchOnMount: hintedRecording ? "always" : true,
     refetchInterval: (q) => (q.state.data?.room.status === "scheduled" ? 20_000 : false),
   });
   const roomDetails = details.data?.room ?? null;
@@ -335,9 +344,26 @@ function ChautariRoomScreenActive() {
   // The server names a participant from their profile once, at join. Joining
   // before the profile exists (a new reader still on the sign-up form)
   // would show them as "Guest" for the whole session.
+  // A room being recorded asks before it connects; being in it already is a yes.
+  const [agreedSlug, setAgreedSlug] = useState<string | null>(null);
+  const recordingStep = alreadyHere
+    ? "join"
+    : recordingJoinStep({
+        hinted: hintedRecording,
+        recording: roomDetails ? roomDetails.recording === true : undefined,
+        fetching: details.isFetching,
+        failed: details.isError,
+        isHost: Boolean(profile?.username) && roomDetails?.host.username === profile?.username,
+        agreed: agreedSlug === slug,
+      });
   const readyToJoin =
     alreadyHere ||
-    ((hintedLive || !details.isLoading) && !missing && !waiting && !lapsed && profile !== null);
+    ((hintedLive || !details.isLoading) &&
+      !missing &&
+      !waiting &&
+      !lapsed &&
+      profile !== null &&
+      recordingStep === "join");
 
   useEffect(() => {
     if (!liveAudioSupported || !isSignedIn || !slug || !readyToJoin) return;
@@ -855,7 +881,7 @@ function ChautariRoomScreenActive() {
       });
 
     return (
-      <Shell onBack={goBack} onShare={share} title={roomDetails.title} lock={lock}>
+      <Shell onBack={goBack} onShare={share} lock={lock}>
         <WaitingRoom
           room={roomDetails}
           canStart={Boolean(details.data?.canStart)}
@@ -951,6 +977,14 @@ function ChautariRoomScreenActive() {
     );
   }
 
+  if (recordingStep === "ask") {
+    return (
+      <Shell onBack={goBack} onShare={null} title={title}>
+        <RecordedRoomPrompt onJoin={() => setAgreedSlug(slug)} onDecline={goBack} />
+      </Shell>
+    );
+  }
+
   if (room.phase === "left") {
     return <Shell onBack={back} onShare={null} title={title} />;
   }
@@ -1032,7 +1066,7 @@ function ChautariRoomScreenActive() {
   const onAir = room.phase === "connected" && room.identity ? ticker : null;
 
   return (
-    <Shell onBack={back} onShare={share} title={title} lock={lock} record={record}>
+    <Shell onBack={back} onShare={share} lock={lock} record={record}>
       <LiveChyron
         phase={room.phase}
         onAir={onAir}
@@ -1066,7 +1100,9 @@ function ChautariRoomScreenActive() {
               />
             ) : null}
             <View style={styles.headlineRow}>
-              <Text style={[styles.headline, { color: palette.ink }]}>{title}</Text>
+              <Text style={[styles.headline, { color: palette.ink }]} accessibilityRole="header">
+                {title}
+              </Text>
               {canInvite ? (
                 <Pressable
                   onPress={() => setInviteOpen(true)}
@@ -1314,7 +1350,7 @@ function ChautariRoomScreenActive() {
 /* -------------------------------------------------------------------------- */
 
 /**
- * The frame — top nav (All rooms + Share) wrapping any screen content.
+ * The frame — top nav (back, Share) wrapping any screen content.
  *
  * The chyron under it is placed BY the body (not the shell), so error-state
  * screens that don't need a chyron can still show the top nav.
@@ -1330,7 +1366,8 @@ function Shell({
   children?: React.ReactNode;
   onBack: () => void;
   onShare: null | (() => void);
-  title: string;
+  /** Only for screens that don't show the room's title themselves. */
+  title?: string;
   /**
    * The room's lock. With `onToggle` (host, moderators) it is a button that
    * shows the current state; without, it only appears when the room is
@@ -1346,29 +1383,32 @@ function Shell({
       <View style={[styles.topBar, { borderBottomColor: palette.rule }]}>
         <Pressable
           onPress={onBack}
-          hitSlop={12}
+          hitSlop={BACK_HIT_SLOP}
           accessibilityRole="button"
           accessibilityLabel="Back to all Chautari rooms"
-          style={styles.topBtn}
+          style={styles.backBtn}
         >
-          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+          <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
             <Path
               d="M19 12H5M11 6l-6 6 6 6"
               stroke={palette.ink}
-              strokeWidth={1.6}
+              strokeWidth={1.8}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           </Svg>
-          <Text style={[styles.topBtnText, { color: palette.ink }]}>All rooms</Text>
         </Pressable>
-        <Text
-          style={[styles.topBarTitle, { color: palette.ink }]}
-          numberOfLines={1}
-          accessibilityRole="header"
-        >
-          {title}
-        </Text>
+        {title ? (
+          <Text
+            style={[styles.topBarTitle, { color: palette.ink }]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            {title}
+          </Text>
+        ) : (
+          <View style={styles.topBarGap} />
+        )}
         {record ? (
           <Pressable
             onPress={record.onToggle}
@@ -1421,9 +1461,7 @@ function Shell({
           >
             <Text style={[styles.topBtnText, { color: palette.ink }]}>Share</Text>
           </Pressable>
-        ) : (
-          <View style={styles.topBtnSpacer} />
-        )}
+        ) : null}
       </View>
       {children}
     </View>
@@ -1521,6 +1559,13 @@ function LiveChyron({
       ) : (
         <View style={[styles.chyronDot, { backgroundColor: palette.red }]} />
       )}
+      <Text
+        style={[styles.chyronText, { color: reconnecting ? palette.onCaution : palette.paper }]}
+        numberOfLines={1}
+      >
+        {parts.join(" · ")}
+      </Text>
+      {/* At the far end, so its dot doesn't sit beside the live one. */}
       {recording ? (
         <View
           style={[styles.recBadge, { borderColor: reconnecting ? palette.onCaution : palette.red }]}
@@ -1533,12 +1578,6 @@ function LiveChyron({
           </Text>
         </View>
       ) : null}
-      <Text
-        style={[styles.chyronText, { color: reconnecting ? palette.onCaution : palette.paper }]}
-        numberOfLines={1}
-      >
-        {parts.join(" · ")}
-      </Text>
     </Reanimated.View>
   );
 }
@@ -1603,7 +1642,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    marginRight: 8,
   },
   recDot: { width: 6, height: 6, borderRadius: 3 },
   recText: {
@@ -1637,7 +1675,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  topBtnSpacer: { width: 60 },
+  // The arrow is drawn 5 pt inside its 24 pt box: pulled out to the margin.
+  backBtn: { marginLeft: -5, marginRight: -4, minHeight: 44, justifyContent: "center" },
+  topBarGap: { flex: 1 },
   lockBtn: { width: 36, minHeight: 44, alignItems: "center", justifyContent: "center" },
   lockBtnPressed: { opacity: 0.5 },
   topBtnText: {
@@ -1648,7 +1688,6 @@ const styles = StyleSheet.create({
   },
   topBarTitle: {
     flex: 1,
-    textAlign: "center",
     fontFamily: fontFamilies.serifMedium,
     fontSize: 15,
     letterSpacing: -0.2,

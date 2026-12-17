@@ -70,7 +70,9 @@ export function WaitingRoom({
 
         <View style={styles.text}>
           <Text style={[styles.kicker, { color: palette.red }]}>On the schedule</Text>
-          <Text style={[styles.title, { color: palette.ink }]}>{room.title}</Text>
+          <Text style={[styles.title, { color: palette.ink }]} accessibilityRole="header">
+            {room.title}
+          </Text>
           {room.description ? (
             <Text style={[styles.description, { color: palette.ink2 }]}>{room.description}</Text>
           ) : null}

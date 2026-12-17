@@ -156,6 +156,7 @@ function ChautariLobby() {
         host: room.hostName ?? "",
         // The list saw it live: the room screen joins without waiting for its details.
         ...(room.status === "live" ? { live: "1" } : {}),
+        ...(room.recording ? { rec: "1" } : {}),
       },
     });
 

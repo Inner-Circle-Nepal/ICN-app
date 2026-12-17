@@ -31,7 +31,7 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Gifts | Site `POST /api/chautari/gift` (Clerk bearer) | `chautari.ts` |
 | A room's supporters; for its host, the gift timeline and totals | Site `GET /api/chautari/rooms/[slug]/gifts` (Clerk bearer) | `chautari.ts` (`getRoomSupporters`), `useRoomSupporters` |
 | Host earnings (points, per room, top supporters) | Site `GET /api/reader/earnings` (Clerk bearer) | `readerProfile.ts`, shown on `app/chautari/earn.tsx` |
-| Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | not yet |
+| Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | `chautari.ts` (`setRecording`, on `feat/recording-ui`); consent not yet |
 | The host's recordings: list, play, share, publish, delete (not deployed yet) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | not yet |
 | A shared recording (not deployed yet) | Site `GET /api/recordings/shared/[token]` (public) | not yet |
 
