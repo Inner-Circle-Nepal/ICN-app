@@ -34,5 +34,8 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | `chautari.ts` (`setRecording`, on `feat/recording-ui`); consent not yet |
 | The host's recordings: list, play, share, publish, delete (not deployed yet) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | not yet |
 | A shared recording (not deployed yet) | Site `GET /api/recordings/shared/[token]` (public) | not yet |
+| Posts: photo upload, create, delete (site `feat/posts`) | Site `POST /api/reader/posts/photos`, `POST /api/reader/posts`, `DELETE /api/reader/posts/[id]` (Clerk bearer) | not yet |
+| A reader's posts; playing a recording post (site `feat/posts`) | Site `GET /api/reader/profile/[username]/posts`, `GET /api/reader/posts/[id]/audio` (public) | not yet |
+| The Following feed (site `feat/posts`) | Site `GET /api/reader/feed` (Clerk bearer) | not yet |
 
 Site routes the app does **not** use (web or staff only): `/api/ads/click`, `/api/ads/impression`, `/api/cron/digest`, `/api/cron/forex`, `/api/cron/timesheets` (the cron routes are guarded by `CRON_SECRET`; the Chautari ones are in their contracts), `/api/edition`, `/api/market/nepse`, `/api/newsletter/unsubscribe`, `/api/og` (share images for web pages), `/api/push/subscribe` (Web Push for browsers), `/api/reader/newsletter`, `/api/reader/preferences` (edition stored in Clerk `publicMetadata`), `/api/search`, `/api/track`, and everything under `/admin`.

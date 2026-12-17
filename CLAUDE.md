@@ -102,5 +102,6 @@ Rules and backend contracts live in `docs/`. `icn-context` loads the ones a sess
 | `docs/contracts/recordings.md` | Chautari recordings |
 | `docs/contracts/coins.md` | coins, gifts, the listening log |
 | `docs/contracts/reports.md` | reports, word filter, suspensions |
+| `docs/contracts/posts.md` | reader posts and the Following feed |
 | `docs/contracts/profiles.md` | reader profiles and follows |
 | `docs/contracts/push.md` | push senders, tokens, opt-ins |
