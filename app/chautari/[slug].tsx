@@ -164,6 +164,7 @@ const IDLE_ROOM: ChautariRoomState = {
   onGiftPacket: () => noop,
   onRoomEvent: () => noop,
   onReactions: () => noop,
+  noteRecordingConsent: noop,
 };
 
 function isRoomNotFound(e: unknown): boolean {
@@ -323,6 +324,7 @@ function ChautariRoomScreenActive() {
     refetchInterval: (q) => (q.state.data?.room.status === "scheduled" ? 20_000 : false),
   });
   const roomDetails = details.data?.room ?? null;
+  const recording = roomDetails?.recording === true;
   // The list passes the host's name along; a room opened any other way (just
   // created, a link, a notification) gets it from the room's details.
   const hostName = hintedHost ?? roomDetails?.host.name ?? null;
@@ -427,30 +429,61 @@ function ChautariRoomScreenActive() {
     }
   }, [slug, title]);
 
+  const { noteRecordingConsent } = room;
+  const sendHand = useCallback(
+    async (next: boolean, agreed: boolean): Promise<"done" | "consent_required"> => {
+      // One request at a time; the button already shows the tapped value.
+      if (handInFlight.current) return "done";
+      handInFlight.current = true;
+      const previous = handLocal;
+      setHandLocal({ value: next, attrAtTap: handAttr, sticky: false });
+      try {
+        const { visible } = await setHandRaised(getTokenRef.current, {
+          roomSlug: slug,
+          raised: next,
+          displayName,
+          ...(agreed ? { recordingConsent: true as const } : {}),
+        });
+        if (agreed) noteRecordingConsent();
+        // Not visible to the room: keep the tapped value, as before.
+        if (!visible) setHandLocal({ value: next, attrAtTap: handAttr, sticky: true });
+        // The button itself shows it (red, pulsing); no message to read.
+        setNotice(null);
+      } catch (e) {
+        setHandLocal(previous);
+        if (e instanceof ChautariError && e.reason === "recording_consent_required") {
+          return "consent_required";
+        }
+        setNotice(e instanceof ChautariError ? e.message : "Could not do that.");
+      } finally {
+        handInFlight.current = false;
+      }
+      return "done";
+    },
+    [handLocal, handAttr, slug, displayName, noteRecordingConsent],
+  );
+
+  /*
+   * Going on stage in a room being recorded means being in the recording, so
+   * raising a hand there asks first, once per room. The server has the last
+   * word: if it knows of a recording this screen hasn't heard about yet, its
+   * refusal opens the same question.
+   */
+  const agreedToRecording = room.identity?.recordingConsent === true;
   const toggleHand = useCallback(async () => {
-    // One request at a time; the button already shows the tapped value.
-    if (handInFlight.current) return;
-    handInFlight.current = true;
-    const previous = handLocal;
     const next = !handRaised;
-    setHandLocal({ value: next, attrAtTap: handAttr, sticky: false });
-    try {
-      const { visible } = await setHandRaised(getTokenRef.current, {
-        roomSlug: slug,
-        raised: next,
-        displayName,
+    const ask = () =>
+      setConfirm({
+        title: "Speak in the recording?",
+        message:
+          "This room is being recorded. If you're brought on stage, your voice will be in the recording, and the host can share it.",
+        cancelLabel: "Not now",
+        confirmLabel: "I agree",
+        onConfirm: () => sendHand(true, true),
       });
-      // Not visible to the room: keep the tapped value, as before.
-      if (!visible) setHandLocal({ value: next, attrAtTap: handAttr, sticky: true });
-      // The button itself shows it (red, pulsing); no message to read.
-      setNotice(null);
-    } catch (e) {
-      setHandLocal(previous);
-      setNotice(e instanceof ChautariError ? e.message : "Could not do that.");
-    } finally {
-      handInFlight.current = false;
-    }
-  }, [handLocal, handRaised, handAttr, slug, displayName]);
+    if (next && recording && !agreedToRecording) return ask();
+    if ((await sendHand(next, false)) === "consent_required") ask();
+  }, [handRaised, recording, agreedToRecording, sendHand]);
 
   const act = useCallback(
     async (targetUserId: string, action: ModerationAction) => {
@@ -715,7 +748,6 @@ function ChautariRoomScreenActive() {
    * details (`recording`) and follows the server's `recording` room event,
    * which also arrives when the room closes or the recorder fails.
    */
-  const recording = roomDetails?.recording === true;
   const [recordingBusy, setRecordingBusy] = useState(false);
   const showRecording = useCallback(
     (on: boolean) =>

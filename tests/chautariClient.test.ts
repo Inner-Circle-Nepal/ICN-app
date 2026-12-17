@@ -157,6 +157,25 @@ describe("request shapes", () => {
     });
   });
 
+  it("sends the reader's yes to being recorded only when given", async () => {
+    const sent = () => JSON.parse((fetchMock.mock.calls.at(-1)![1] as RequestInit).body as string);
+    fetchMock.mockImplementation(async () => reply({ ok: true, visible: true }));
+    await setHandRaised(token, { roomSlug: "r", raised: true, recordingConsent: true });
+    expect(sent()).toMatchObject({ raised: true, recordingConsent: true });
+
+    await setHandRaised(token, { roomSlug: "r", raised: true });
+    expect(sent()).not.toHaveProperty("recordingConsent");
+  });
+
+  it("says when the room needs a yes to being recorded first", async () => {
+    fetchMock.mockResolvedValue(
+      reply({ ok: false, error: "This room is being recorded.", reason: "recording_consent_required" }, 409),
+    );
+    await expect(setHandRaised(token, { roomSlug: "r", raised: true })).rejects.toMatchObject({
+      reason: "recording_consent_required",
+    });
+  });
+
   it("reports whether the room was told about the hand", async () => {
     fetchMock.mockResolvedValue(reply({ ok: true, raised: true, visible: true }));
     expect(await setHandRaised(token, { roomSlug: "r", raised: true })).toEqual({ visible: true });

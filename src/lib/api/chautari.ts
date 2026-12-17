@@ -399,10 +399,14 @@ export async function requestJoin(
 /**
  * Raise or lower a hand. `visible` is whether the room was told: when true,
  * the hand arrives as a participant attribute; an older server omits it.
+ *
+ * Raising one in a room being recorded needs the reader's yes to being
+ * recorded, once per room: without it the server refuses with
+ * `recording_consent_required`. Send `recordingConsent` only once they agree.
  */
 export async function setHandRaised(
   getToken: GetToken,
-  args: { roomSlug: string; raised: boolean; displayName?: string | null },
+  args: { roomSlug: string; raised: boolean; displayName?: string | null; recordingConsent?: true },
 ): Promise<{ visible: boolean }> {
   const res = await call<{ visible?: boolean }>(
     "/api/chautari/hand",

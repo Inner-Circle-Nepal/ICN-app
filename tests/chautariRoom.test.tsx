@@ -300,6 +300,18 @@ describe("entering a room", () => {
     await unmount();
   });
 
+  it("knows whether the reader already agreed to be recorded, and remembers a new yes", async () => {
+    const room = { slug: "budget-2082", title: "Budget 2082", status: "live", recording: true };
+    requestJoin.mockResolvedValue(grant({ room: { ...room, recordingConsent: false } }));
+    await mount();
+    await act(async () => state().connect());
+    expect(state().identity?.recordingConsent).toBe(false);
+
+    await act(async () => state().noteRecordingConsent());
+    expect(state().identity?.recordingConsent).toBe(true);
+    await unmount();
+  });
+
   it("claims the audio route before connecting, not after", async () => {
     await mount();
     await act(async () => state().connect());

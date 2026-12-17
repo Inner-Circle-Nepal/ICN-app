@@ -89,6 +89,8 @@ export interface RoomIdentity {
   slug: string;
   title: string;
   status: "scheduled" | "live" | "ended";
+  /** You have agreed to be recorded in this room (asked once per room). */
+  recordingConsent?: boolean;
 }
 
 export interface ChautariRoomState {
@@ -136,6 +138,8 @@ export interface ChautariRoomState {
   onRoomEvent: (listener: (packet: RoomEventPacket) => void) => () => void;
   /** Batches of emoji reactions (reactions.ts). */
   onReactions: (listener: (items: ReactionItem[]) => void) => () => void;
+  /** The server has stored this reader's yes to being recorded. */
+  noteRecordingConsent: () => void;
 }
 
 /**
@@ -909,6 +913,10 @@ export function useChautariRoom(
     if (roomRef.current) applyBlocks(roomRef.current, identities);
   }, []);
 
+  const noteRecordingConsent = useCallback(() => {
+    setIdentity((prev) => (prev ? { ...prev, recordingConsent: true } : prev));
+  }, []);
+
   return {
     phase,
     error,
@@ -938,6 +946,7 @@ export function useChautariRoom(
     onGiftPacket,
     onRoomEvent,
     onReactions,
+    noteRecordingConsent,
   };
 }
 
