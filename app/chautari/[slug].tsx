@@ -67,7 +67,13 @@ import { RoomControls } from "@/components/chautari/RoomControls";
 import { InviteSheet } from "@/components/chautari/InviteSheet";
 import { AskToJoin } from "@/components/chautari/AskToJoin";
 import { JoinRequestsSheet, JoinRequestsStrip } from "@/components/chautari/JoinRequests";
-import { LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
+import { InfoIcon, LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
+import {
+  RoomHelpOverlay,
+  useHelpTargets,
+  type HelpItem,
+  type HelpTargets,
+} from "@/components/chautari/RoomHelp";
 import { useJoinRequests } from "@/features/chautari/useJoinRequests";
 import { PersonSheet } from "@/components/chautari/PersonSheet";
 import { HandsSheet } from "@/components/chautari/HandsSheet";
@@ -518,17 +524,20 @@ function ChautariRoomScreenActive() {
   const [ending, setEnding] = useState(false);
   const endForEveryone = useCallback(() => {
     setEnding(true);
+    // Ending the room stops its recording; say it was kept, as Stop does.
+    const wasRecording = recording;
     void endRoom(getTokenRef.current, slug)
       .then(() => {
         setLeaveOpen(false);
         leaveAndBack();
+        if (wasRecording) toast.show({ icon: "check", message: "Recording stopped and saved." });
       })
       .catch((e: unknown) => {
         setLeaveOpen(false);
         setNotice(e instanceof ChautariError ? e.message : "Could not end the room.");
       })
       .finally(() => setEnding(false));
-  }, [slug, leaveAndBack]);
+  }, [slug, leaveAndBack, recording, toast]);
 
   /*
    * Report and block — available to everyone in the room, not only the host.
@@ -811,6 +820,44 @@ function ChautariRoomScreenActive() {
 
   // Nobody else running the room: the site closes it 5 minutes after the
   // last host or moderator leaves (the site's chautari-unattended job).
+  /*
+   * The ⓘ overlay: what every button in the room does, for whoever is
+   * looking. Each item is labelled only if its control is on screen.
+   */
+  const helpTargets = useHelpTargets();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const helpItems = useMemo(
+    (): HelpItem[] => [
+      { id: "back", title: "Back", text: "See all rooms. You keep listening." },
+      {
+        id: "record",
+        title: "Record",
+        text: isHost
+          ? "Start or stop recording. It's saved to Your recordings."
+          : "Start or stop recording. It goes to the host.",
+      },
+      {
+        id: "lock",
+        title: "Invite only",
+        text: canModerate
+          ? "Lock the room: only people you invite or let in can join."
+          : "Only invited people can join this room.",
+      },
+      { id: "share", title: "Share", text: "Send someone a link to this room." },
+      canModerate
+        ? { id: "leave", title: "Leave or end", text: "Leave quietly, or end the room for everyone." }
+        : { id: "leave", title: "Leave", text: "Leave the room." },
+      { id: "hands", title: "Raised hands", text: "People asking to speak. Bring them on stage." },
+      { id: "clap", title: "Applause", text: "Play a clap for everyone in the room." },
+      { id: "react", title: "React", text: "Send an emoji everyone sees." },
+      { id: "gift", title: "Gift", text: "Send the host a gift." },
+      { id: "mic", title: "Microphone", text: "Mute or unmute. Filled in means the room hears you." },
+      { id: "hand", title: "Raise hand", text: "Ask to speak. The host can bring you on stage." },
+    ],
+    [isHost, canModerate],
+  );
+
   const lastInCharge = !room.members.some((m) => !m.isLocal && (m.isHost || m.isModerator));
 
   const speakers = useMemo(
@@ -1083,7 +1130,14 @@ function ChautariRoomScreenActive() {
   const onAir = room.phase === "connected" && room.identity ? ticker : null;
 
   return (
-    <Shell onBack={back} onShare={share} lock={lock} record={record}>
+    <Shell
+      onBack={back}
+      onShare={share}
+      lock={lock}
+      record={record}
+      onHelp={() => setHelpOpen(true)}
+      helpRef={helpTargets.ref}
+    >
       <LiveChyron
         phase={room.phase}
         onAir={onAir}
@@ -1275,6 +1329,8 @@ function ChautariRoomScreenActive() {
         key={leaveOpen ? "open" : "closed"}
         visible={leaveOpen && canModerate}
         lastInCharge={lastInCharge}
+        recording={recording}
+        isHost={isHost}
         ending={ending}
         onClose={() => setLeaveOpen(false)}
         onLeave={() => {
@@ -1358,8 +1414,12 @@ function ChautariRoomScreenActive() {
         onGift={canGift ? () => setGiftOpen(true) : undefined}
         connected={room.phase === "connected"}
         insetsBottom={insets.bottom}
+        helpRef={helpTargets.ref}
       />
       <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />
+      {helpOpen ? (
+        <RoomHelpOverlay items={helpItems} targets={helpTargets} onClose={closeHelp} />
+      ) : null}
     </Shell>
   );
 }
@@ -1379,6 +1439,8 @@ function Shell({
   title,
   lock = null,
   record,
+  onHelp,
+  helpRef,
 }: {
   children?: React.ReactNode;
   onBack: () => void;
@@ -1393,12 +1455,17 @@ function Shell({
   lock?: { locked: boolean; busy: boolean; onToggle?: () => void } | null;
   /** Start or stop recording: the host and moderators in a live room. */
   record?: { recording: boolean; busy: boolean; onToggle: () => void } | null;
+  /** The ⓘ: what every button in the room does. Only in the live room. */
+  onHelp?: () => void;
+  /** Lets the help overlay find the top bar's controls. */
+  helpRef?: HelpTargets["ref"];
 }) {
   const { palette } = useTheme();
   return (
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <View style={[styles.topBar, { borderBottomColor: palette.rule }]}>
         <Pressable
+          ref={helpRef?.("back")}
           onPress={onBack}
           hitSlop={BACK_HIT_SLOP}
           accessibilityRole="button"
@@ -1426,8 +1493,20 @@ function Shell({
         ) : (
           <View style={styles.topBarGap} />
         )}
+        {onHelp ? (
+          <Pressable
+            onPress={onHelp}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="What the buttons do"
+            style={({ pressed }) => [styles.lockBtn, pressed && styles.lockBtnPressed]}
+          >
+            <InfoIcon color={palette.ink} size={20} />
+          </Pressable>
+        ) : null}
         {record ? (
           <Pressable
+            ref={helpRef?.("record")}
             onPress={record.onToggle}
             disabled={record.busy}
             hitSlop={8}
@@ -1450,6 +1529,7 @@ function Shell({
         ) : null}
         {lock?.onToggle ? (
           <Pressable
+            ref={helpRef?.("lock")}
             onPress={lock.onToggle}
             disabled={lock.busy}
             hitSlop={8}
@@ -1464,12 +1544,18 @@ function Shell({
             <LockIcon color={palette.ink} size={18} locked={lock.locked} />
           </Pressable>
         ) : lock?.locked ? (
-          <View style={styles.lockBtn} accessible accessibilityLabel="This room is invite only">
+          <View
+            ref={helpRef?.("lock")}
+            style={styles.lockBtn}
+            accessible
+            accessibilityLabel="This room is invite only"
+          >
             <LockIcon color={palette.quiet} size={18} locked />
           </View>
         ) : null}
         {onShare ? (
           <Pressable
+            ref={helpRef?.("share")}
             onPress={onShare}
             hitSlop={12}
             accessibilityRole="button"

@@ -16,6 +16,8 @@ import { BottomSheet } from "./BottomSheet";
 export function LeaveSheet({
   visible,
   lastInCharge,
+  recording,
+  isHost,
   ending,
   onClose,
   onLeave,
@@ -24,6 +26,10 @@ export function LeaveSheet({
   visible: boolean;
   /** Nobody else running the room is in it: leaving starts the 5-minute close. */
   lastInCharge: boolean;
+  /** The room is being recorded: ending it stops the recording. */
+  recording: boolean;
+  /** Only the host gets the recording; a moderator is told it goes to the host. */
+  isHost: boolean;
   /** The end request is on its way. */
   ending: boolean;
   onClose: () => void;
@@ -95,6 +101,13 @@ export function LeaveSheet({
           <Text style={[styles.body, { color: palette.quiet }]}>
             Everyone will be disconnected. This cannot be undone.
           </Text>
+          {recording ? (
+            <Text style={[styles.body, { color: palette.quiet }]}>
+              {isHost
+                ? "The recording stops and is saved to Your recordings."
+                : "The recording stops and is saved for the host."}
+            </Text>
+          ) : null}
           <View style={styles.row}>
             <Pressable
               onPress={() => setStep("choose")}

@@ -5,6 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies, spacing } from "@/theme/tokens";
 import { HandButton } from "./HandButton";
+import type { HelpTargets } from "./RoomHelp";
 import { REACTIONS, type ReactionId } from "@/features/chautari/reactions";
 import { HandIcon, HangUpIcon, LeaveIcon, MicIcon, ReactIcon } from "./RoomIcons";
 
@@ -41,6 +42,7 @@ export function RoomControls({
   onGift,
   connected,
   insetsBottom,
+  helpRef,
 }: {
   isHost: boolean;
   /** Host or moderator: shows the raised-hands queue. */
@@ -62,6 +64,8 @@ export function RoomControls({
   onGift?: () => void;
   connected: boolean;
   insetsBottom: number;
+  /** Lets the room's help overlay find each control. */
+  helpRef?: HelpTargets["ref"];
 }) {
   const { palette } = useTheme();
   const [trayOpen, setTrayOpen] = useState(false);
@@ -116,6 +120,7 @@ export function RoomControls({
         ]}
       >
         <Pressable
+          ref={helpRef?.("leave")}
           onPress={onLeave}
           accessibilityRole="button"
           accessibilityLabel={
@@ -140,6 +145,7 @@ export function RoomControls({
 
         {canModerate ? (
           <Pressable
+            ref={helpRef?.("hands")}
             onPress={() => {
               tick();
               onOpenHands();
@@ -169,6 +175,7 @@ export function RoomControls({
 
         {canModerate && onClap ? (
           <Pressable
+            ref={helpRef?.("clap")}
             onPress={() => {
               tick();
               onClap();
@@ -191,6 +198,7 @@ export function RoomControls({
 
         {onReact ? (
           <Pressable
+            ref={helpRef?.("react")}
             onPress={() => {
               tick();
               setTrayOpen((open) => !open);
@@ -216,6 +224,7 @@ export function RoomControls({
 
         {onGift ? (
           <Pressable
+            ref={helpRef?.("gift")}
             onPress={() => {
               tick();
               onGift();
@@ -238,6 +247,7 @@ export function RoomControls({
 
         {canPublish ? (
           <Pressable
+            ref={helpRef?.("mic")}
             onPress={() => {
               tick();
               onToggleMic();
@@ -275,15 +285,17 @@ export function RoomControls({
             />
           </Pressable>
         ) : (
-          <HandButton
-            raised={handRaised}
-            busy={false}
-            disabled={!connected}
-            onPress={() => {
-              tick();
-              onToggleHand();
-            }}
-          />
+          <View ref={helpRef?.("hand")} collapsable={false}>
+            <HandButton
+              raised={handRaised}
+              busy={false}
+              disabled={!connected}
+              onPress={() => {
+                tick();
+                onToggleHand();
+              }}
+            />
+          </View>
         )}
       </View>
     </View>

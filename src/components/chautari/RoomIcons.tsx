@@ -82,8 +82,10 @@ export function LockIcon({
 }
 
 /**
- * Record: a ring with a dot. While recording, the dot is the recording red
- * and the ring stays ink, so "this room is being recorded" reads at a glance.
+ * Record: a cassette tape (label strip, a window with two reels, the tape
+ * guide at the bottom). While recording, the reels are the recording red and
+ * the rest stays ink, so "this room is being recorded" reads at a glance.
+ * Reels drawn as rings joined by a tape line looked like a face at 20 px.
  */
 export function RecordIcon({
   size = 20,
@@ -96,10 +98,20 @@ export function RecordIcon({
   recording: boolean;
   recordingColor: string;
 }) {
+  const reel = recording ? recordingColor : color;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={8.5} stroke={color} strokeWidth={1.7} />
-      <Circle cx={12} cy={12} r={recording ? 4.5 : 3.5} fill={recording ? recordingColor : color} />
+      <Rect x={1.5} y={5} width={21} height={14} rx={1.8} stroke={color} strokeWidth={1.7} />
+      <Path d="M4.5 7.8h15" stroke={color} strokeWidth={1.2} strokeLinecap="round" />
+      <Rect x={5} y={9.5} width={14} height={5} rx={2.5} stroke={color} strokeWidth={1.3} />
+      <Circle cx={8.2} cy={12} r={1.4} fill={reel} />
+      <Circle cx={15.8} cy={12} r={1.4} fill={reel} />
+      <Path
+        d="M7 19l1.3-2.4h7.4L17 19"
+        stroke={color}
+        strokeWidth={1.3}
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
