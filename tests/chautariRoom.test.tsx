@@ -104,9 +104,12 @@ const h = vi.hoisted(() => {
     audioStart: vi.fn(async () => {}),
     audioStop: vi.fn(async () => {}),
     requestJoin: vi.fn(),
+    setRecordingConsent: vi.fn(async () => {}),
+    setHandRaised: vi.fn(async () => ({ visible: true })),
     participant,
     FakeRoom,
     RoomEvent: {
+      DataReceived: "dataReceived",
       ParticipantConnected: "participantConnected",
       ParticipantDisconnected: "participantDisconnected",
       TrackPublished: "trackPublished",
@@ -188,7 +191,12 @@ vi.mock("@/features/chautari/joinContext", () => ({
 /* The one network call. `ChautariError` stays real — the hook branches on it. */
 vi.mock("@/lib/api/chautari", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/chautari")>();
-  return { ...actual, requestJoin: (...args: unknown[]) => h.requestJoin(...args) };
+  return {
+    ...actual,
+    requestJoin: (...args: unknown[]) => h.requestJoin(...args),
+    setRecordingConsent: h.setRecordingConsent,
+    setHandRaised: h.setHandRaised,
+  };
 });
 
 import {
@@ -272,6 +280,144 @@ afterEach(() => {
 });
 
 /* ------------------------------------------------------------------- tests */
+
+describe("a recording starting while you're in the room", () => {
+  /** On stage with a live mic, as LiveKit would report it. */
+  async function joinOnStage(over: Record<string, unknown> = {}, mic = true) {
+    requestJoin.mockResolvedValue(grant({ role: "speaker", canPublish: true, ...over }));
+    await mount();
+    await act(async () => state().connect());
+    const room = FakeRoom.instances[0];
+    const me = room.localParticipant;
+    me.permissions = { canPublish: true };
+    me.isMicrophoneEnabled = mic;
+    const setMic = vi.fn(async (on: boolean) => {
+      me.isMicrophoneEnabled = on;
+    });
+    me.setMicrophoneEnabled = setMic;
+    return { room, me, setMic };
+  }
+  const tell = (room: InstanceType<typeof FakeRoom>, active: boolean) =>
+    act(async () => {
+      const packet = new TextEncoder().encode(JSON.stringify({ type: "recording", active }));
+      room.emit("dataReceived", packet, undefined, undefined, "chautari.room");
+    });
+
+  beforeEach(() => {
+    h.setRecordingConsent.mockReset();
+    h.setRecordingConsent.mockResolvedValue(undefined);
+    h.setHandRaised.mockClear();
+  });
+
+  it("turns the mic off and asks; staying turns it back on", async () => {
+    const { room, setMic } = await joinOnStage();
+    await tell(room, true);
+    expect(state().recording).toBe(true);
+    expect(state().recordingQuestion).toBe("stage");
+    expect(setMic).toHaveBeenLastCalledWith(false);
+
+    await act(async () => state().answerRecordingQuestion(true));
+    expect(h.setRecordingConsent).toHaveBeenCalledWith(expect.any(Function), "budget-2082", true);
+    expect(state().recordingQuestion).toBeNull();
+    expect(setMic).toHaveBeenLastCalledWith(true);
+    await unmount();
+  });
+
+  it("doesn't open a mic that was off", async () => {
+    const { room, setMic } = await joinOnStage({}, false);
+    await tell(room, true);
+    await act(async () => state().answerRecordingQuestion(true));
+    expect(setMic).not.toHaveBeenCalled();
+    await unmount();
+  });
+
+  it("just listening leaves the stage", async () => {
+    const { room, setMic } = await joinOnStage();
+    await tell(room, true);
+    await act(async () => state().answerRecordingQuestion(false));
+    expect(state().canPublish).toBe(false);
+    expect(state().role).toBe("listener");
+    expect(state().recordingQuestion).toBeNull();
+    expect(setMic).not.toHaveBeenCalledWith(true);
+    await unmount();
+  });
+
+  it("closing it keeps the mic off, and tapping the mic asks again", async () => {
+    const { room, setMic } = await joinOnStage();
+    await tell(room, true);
+    await act(async () => state().putOffRecordingQuestion());
+    expect(state().recordingQuestion).toBeNull();
+
+    await act(async () => state().toggleMic());
+    expect(state().recordingQuestion).toBe("stage");
+    expect(setMic).not.toHaveBeenCalledWith(true);
+    await unmount();
+  });
+
+  it("keeps asking when the server couldn't be told", async () => {
+    const { room, setMic } = await joinOnStage();
+    await tell(room, true);
+    h.setRecordingConsent.mockRejectedValue(new ChautariError("offline", "Offline"));
+    await act(async () => {
+      await expect(state().answerRecordingQuestion(true)).rejects.toThrow("Offline");
+    });
+    expect(state().recordingQuestion).toBe("stage");
+    expect(setMic).not.toHaveBeenCalledWith(true);
+    await unmount();
+  });
+
+  it("never asks the host, or someone who agreed before", async () => {
+    const host = await joinOnStage({ role: "host" });
+    await tell(host.room, true);
+    expect(state().recordingQuestion).toBeNull();
+    expect(host.setMic).not.toHaveBeenCalled();
+    await unmount();
+
+    FakeRoom.instances = [];
+    const room = { slug: "budget-2082", title: "Budget 2082", status: "live", recordingConsent: true };
+    const agreed = await joinOnStage({ room });
+    await tell(agreed.room, true);
+    expect(state().recordingQuestion).toBeNull();
+    expect(agreed.setMic).not.toHaveBeenCalled();
+    await unmount();
+  });
+
+  it("asks someone coming back on stage to a room already recording", async () => {
+    const room = { slug: "budget-2082", title: "Budget 2082", status: "live", recording: true };
+    await joinOnStage({ room }, false);
+    expect(state().recording).toBe(true);
+    expect(state().recordingQuestion).toBe("stage");
+    await unmount();
+  });
+
+  it("asks a listener whose hand was already up, and can lower it", async () => {
+    await mount();
+    await act(async () => state().connect());
+    const room = FakeRoom.instances[0];
+    room.localParticipant.attributes = { hand: "1" };
+    await act(async () => room.emit("participantAttributesChanged"));
+    await tell(room, true);
+    expect(state().recordingQuestion).toBe("hand");
+
+    await act(async () => state().answerRecordingQuestion(false));
+    expect(h.setHandRaised).toHaveBeenCalledWith(expect.any(Function), {
+      roomSlug: "budget-2082",
+      raised: false,
+    });
+    expect(h.setRecordingConsent).not.toHaveBeenCalled();
+    expect(state().recordingQuestion).toBeNull();
+    await unmount();
+  });
+
+  it("stops asking when the recording ends", async () => {
+    const { room } = await joinOnStage();
+    await tell(room, true);
+    await tell(room, false);
+    expect(state().recording).toBe(false);
+    expect(state().recordingQuestion).toBeNull();
+    await unmount();
+  });
+});
 
 describe("entering a room", () => {
   it("starts idle and does nothing on its own", async () => {

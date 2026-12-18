@@ -9,13 +9,21 @@ import {
   type Participant,
   type RemoteParticipant,
 } from "livekit-client";
-import { ChautariError, requestJoin, type GetToken, type RoomRole } from "@/lib/api/chautari";
+import {
+  ChautariError,
+  requestJoin,
+  setHandRaised,
+  setRecordingConsent,
+  type GetToken,
+  type RoomRole,
+} from "@/lib/api/chautari";
 import { onNetworkChange } from "@/lib/network/module";
 import { CHAT_TOPIC, decodeChatPacket, type ChatPacket } from "./chat";
 import { EFFECT_TOPIC, decodeEffectPacket, type EffectPacket } from "./effects";
 import { GIFT_TOPIC, decodeGiftPacket, type GiftPacket } from "./gifts";
 import { joinContextHeaders } from "./joinContext";
 import { ROOM_TOPIC, decodeRoomEvent, type RoomEventPacket } from "./roomEvents";
+import { recordingQuestion, type RecordingQuestion } from "./recordingQuestion";
 import { REACTION_TOPIC, decodeReactionsPacket, type ReactionItem } from "./reactions";
 
 /**
@@ -138,8 +146,18 @@ export interface ChautariRoomState {
   onRoomEvent: (listener: (packet: RoomEventPacket) => void) => () => void;
   /** Batches of emoji reactions (reactions.ts). */
   onReactions: (listener: (items: ReactionItem[]) => void) => () => void;
+  /** Being recorded now: from the join, then the server's room events. */
+  recording: boolean;
+  /** This app just started or stopped it; the event says the same to others. */
+  noteRecording: (on: boolean) => void;
   /** The server has stored this reader's yes to being recorded. */
   noteRecordingConsent: () => void;
+  /** The question to show now, if any (recordingQuestion.ts). */
+  recordingQuestion: RecordingQuestion | null;
+  /** Rejects when the server couldn't be told; the question then stands. */
+  answerRecordingQuestion: (consent: boolean) => Promise<void>;
+  /** Closed without an answer: the mic stays off, and tapping it asks again. */
+  putOffRecordingQuestion: () => void;
 }
 
 /**
@@ -356,6 +374,14 @@ export function useChautariRoom(
   const [micError, setMicError] = useState<string | null>(null);
   const [micBlocked, setMicBlocked] = useState(false);
   const [members, setMembers] = useState<RoomMember[]>([]);
+  const [recording, setRecording] = useState(false);
+  /** Their hand was up when the recording started, so they're asked too. */
+  const [handAtStart, setHandAtStart] = useState(false);
+  const [questionPutOff, setQuestionPutOff] = useState(false);
+  /** `identity.recordingConsent`, readable from a LiveKit event. */
+  const agreedRef = useRef(false);
+  /** The question turned a live mic off: a yes turns it back on. */
+  const micWasOn = useRef(false);
 
   const roomRef = useRef<Room | null>(null);
 
@@ -590,6 +616,11 @@ export function useChautariRoom(
         setCanPublish(grant.canPublish);
         // The server's own name for this room. Display only.
         if (grant.room) setIdentity(grant.room);
+        agreedRef.current = grant.room?.recordingConsent === true;
+        micWasOn.current = false;
+        setRecording(grant.room?.recording === true);
+        setHandAtStart(false);
+        setQuestionPutOff(false);
         if (!rejoin) setPhaseSafely("connecting");
 
         // Must precede connect: the OS audio route is configured here, and
@@ -628,6 +659,20 @@ export function useChautariRoom(
             } else if (topic === ROOM_TOPIC) {
               const packet = decodeRoomEvent(payload);
               if (packet?.type === "closing") closingUnattended.current = true;
+              if (packet?.type === "recording") {
+                const me = room.localParticipant;
+                const mustAnswer = packet.active && grant.role !== "host" && !agreedRef.current;
+                const onStage = Boolean(me.permissions?.canPublish);
+                setRecording(packet.active);
+                setQuestionPutOff(false);
+                setHandAtStart(mustAnswer && !onStage && Boolean(me.attributes?.hand));
+                // Off until they answer. The server mutes them too.
+                micWasOn.current = mustAnswer && onStage && me.isMicrophoneEnabled;
+                if (micWasOn.current) {
+                  setMicEnabled(false);
+                  void me.setMicrophoneEnabled(false).catch(() => undefined);
+                }
+              }
               if (packet) roomEventListeners.current.forEach((listener) => listener(packet));
             } else if (topic === REACTION_TOPIC) {
               const items = decodeReactionsPacket(payload);
@@ -781,13 +826,28 @@ export function useChautariRoom(
     setMicBlocked(false);
     setRole(null);
     setCanPublish(false);
+    setRecording(false);
   }, [teardown, setPhaseSafely, clearLost]);
+
+  const question = recordingQuestion({
+    connected: phase === "connected",
+    recording,
+    agreed: identity?.recordingConsent === true,
+    isHost: role === "host",
+    onStage: canPublish,
+    waitingToSpeak: handAtStart && members.some((m) => m.isLocal && m.handRaised),
+  });
 
   const toggleMic = useCallback(() => {
     const room = roomRef.current;
     if (!room || !canPublish) return;
 
     const next = !room.localParticipant.isMicrophoneEnabled;
+    if (next && question === "stage") {
+      // No live mic in a recording before they've answered: ask again.
+      setQuestionPutOff(false);
+      return;
+    }
     setMicError(null);
     setMicBlocked(false);
     // Optimistic, then corrected by LocalTrackPublished/Unpublished — the
@@ -807,7 +867,7 @@ export function useChautariRoom(
         setMicBlocked(blocked);
       }
     });
-  }, [canPublish]);
+  }, [canPublish, question]);
 
   const dismissMicError = useCallback(() => {
     setMicError(null);
@@ -914,8 +974,42 @@ export function useChautariRoom(
   }, []);
 
   const noteRecordingConsent = useCallback(() => {
+    agreedRef.current = true;
     setIdentity((prev) => (prev ? { ...prev, recordingConsent: true } : prev));
   }, []);
+
+  const putOffRecordingQuestion = useCallback(() => setQuestionPutOff(true), []);
+
+  const answerRecordingQuestion = useCallback(
+    async (consent: boolean) => {
+      if (question === "hand" && !consent) {
+        await setHandRaised(getTokenRef.current, { roomSlug: slug, raised: false });
+        setHandAtStart(false);
+        return;
+      }
+      const mine = generation.current;
+      await setRecordingConsent(getTokenRef.current, slug, consent);
+      // Left, or rejoined with a fresh grant, while the answer was on its way.
+      if (mine !== generation.current) return;
+      if (consent) {
+        noteRecordingConsent();
+        setHandAtStart(false);
+        const me = roomRef.current?.localParticipant;
+        if (me && micWasOn.current) {
+          micWasOn.current = false;
+          setMicEnabled(true);
+          await me.setMicrophoneEnabled(true).catch(() => setMicEnabled(me.isMicrophoneEnabled));
+        }
+        return;
+      }
+      // The server moved them to listening; LiveKit's event says so as well.
+      micWasOn.current = false;
+      setCanPublish(false);
+      setMicEnabled(false);
+      setRole("listener");
+    },
+    [question, slug, noteRecordingConsent],
+  );
 
   return {
     phase,
@@ -946,7 +1040,12 @@ export function useChautariRoom(
     onGiftPacket,
     onRoomEvent,
     onReactions,
+    recording,
+    noteRecording: setRecording,
     noteRecordingConsent,
+    recordingQuestion: questionPutOff ? null : question,
+    answerRecordingQuestion,
+    putOffRecordingQuestion,
   };
 }
 

@@ -33,6 +33,7 @@ import {
   setHandRaised,
   startRoom,
   setRecording,
+  setRecordingConsent,
   updateRoomSettings,
   type ModerationAction,
   type RoomDetails,
@@ -65,8 +66,6 @@ import { ListenerTile, SpeakerTile } from "@/components/chautari/RoomTiles";
 import { RoomControls } from "@/components/chautari/RoomControls";
 import { InviteSheet } from "@/components/chautari/InviteSheet";
 import { AskToJoin } from "@/components/chautari/AskToJoin";
-import { RecordedRoomPrompt } from "@/components/chautari/RecordedRoomPrompt";
-import { recordingJoinStep } from "@/features/chautari/recordingJoin";
 import { JoinRequestsSheet, JoinRequestsStrip } from "@/components/chautari/JoinRequests";
 import { LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
 import { useJoinRequests } from "@/features/chautari/useJoinRequests";
@@ -164,7 +163,12 @@ const IDLE_ROOM: ChautariRoomState = {
   onGiftPacket: () => noop,
   onRoomEvent: () => noop,
   onReactions: () => noop,
+  recording: false,
+  noteRecording: noop,
   noteRecordingConsent: noop,
+  recordingQuestion: null,
+  answerRecordingQuestion: async () => {},
+  putOffRecordingQuestion: noop,
 };
 
 function isRoomNotFound(e: unknown): boolean {
@@ -226,7 +230,6 @@ function ChautariRoomScreenActive() {
     title?: string;
     host?: string;
     live?: string;
-    rec?: string;
   }>();
   const raw = Array.isArray(params.slug) ? params.slug[0] : params.slug;
   const slug = raw ? decodeURIComponent(raw) : "";
@@ -234,8 +237,6 @@ function ChautariRoomScreenActive() {
   const hintedHost = typeof params.host === "string" && params.host ? params.host : null;
   // Set by the room list for a room it showed as live (see readyToJoin).
   const hintedLive = params.live === "1";
-  // Likewise for one it showed as being recorded (see recordingJoinStep).
-  const hintedRecording = params.rec === "1";
 
   const { recordChautariOpen } = usePushNudge();
   useEffect(() => {
@@ -319,12 +320,12 @@ function ChautariRoomScreenActive() {
     enabled: Boolean(slug) && authLoaded,
     // A missing room is an answer, not a failure: no point asking again.
     retry: (count, e) => count < 1 && !isRoomNotFound(e),
-    // Whether to ask about the recording rests on this answer: not a cached one.
-    refetchOnMount: hintedRecording ? "always" : true,
     refetchInterval: (q) => (q.state.data?.room.status === "scheduled" ? 20_000 : false),
   });
   const roomDetails = details.data?.room ?? null;
-  const recording = roomDetails?.recording === true;
+  // In the room, the connection knows best: it hears every change, also while
+  // this screen is closed. Before that, the room's details.
+  const recording = room.identity ? room.recording : roomDetails?.recording === true;
   // The list passes the host's name along; a room opened any other way (just
   // created, a link, a notification) gets it from the room's details.
   const hostName = hintedHost ?? roomDetails?.host.name ?? null;
@@ -346,26 +347,9 @@ function ChautariRoomScreenActive() {
   // The server names a participant from their profile once, at join. Joining
   // before the profile exists (a new reader still on the sign-up form)
   // would show them as "Guest" for the whole session.
-  // A room being recorded asks before it connects; being in it already is a yes.
-  const [agreedSlug, setAgreedSlug] = useState<string | null>(null);
-  const recordingStep = alreadyHere
-    ? "join"
-    : recordingJoinStep({
-        hinted: hintedRecording,
-        recording: roomDetails ? roomDetails.recording === true : undefined,
-        fetching: details.isFetching,
-        failed: details.isError,
-        isHost: Boolean(profile?.username) && roomDetails?.host.username === profile?.username,
-        agreed: agreedSlug === slug,
-      });
   const readyToJoin =
     alreadyHere ||
-    ((hintedLive || !details.isLoading) &&
-      !missing &&
-      !waiting &&
-      !lapsed &&
-      profile !== null &&
-      recordingStep === "join");
+    ((hintedLive || !details.isLoading) && !missing && !waiting && !lapsed && profile !== null);
 
   useEffect(() => {
     if (!liveAudioSupported || !isSignedIn || !slug || !readyToJoin) return;
@@ -744,18 +728,22 @@ function ChautariRoomScreenActive() {
   );
   /*
    * Recording. The host or a moderator starts and stops it from the top bar;
-   * everyone sees REC in the status strip. The state lives on the room's
-   * details (`recording`) and follows the server's `recording` room event,
-   * which also arrives when the room closes or the recorder fails.
+   * everyone sees REC in the status strip. The connection follows the
+   * server's `recording` room event, which also arrives when the room closes
+   * or the recorder fails; the cached details are kept in step for the next
+   * time this screen opens.
    */
   const [recordingBusy, setRecordingBusy] = useState(false);
+  const { noteRecording } = room;
   const showRecording = useCallback(
-    (on: boolean) =>
+    (on: boolean) => {
+      noteRecording(on);
       queryClient.setQueriesData<{ room: RoomDetails; canStart: boolean }>(
         { queryKey: ["chautari-room", slug] },
         (d) => (d ? { ...d, room: { ...d.room, recording: on } } : d),
-      ),
-    [queryClient, slug],
+      );
+    },
+    [noteRecording, queryClient, slug],
   );
 
   const { onRoomEvent } = room;
@@ -781,9 +769,14 @@ function ChautariRoomScreenActive() {
       confirmLabel: starting ? "Start recording" : "Stop recording",
       onConfirm: async () => {
         setRecordingBusy(true);
+        // A moderator who presses Record has agreed by doing so. Noted before
+        // the room event can arrive, or it would ask them.
+        const agrees = starting && !isHost;
+        if (agrees) noteRecordingConsent();
         try {
           const res = await setRecording(getToken, slug, starting ? "start" : "stop");
           showRecording(res.recording);
+          if (agrees) void setRecordingConsent(getToken, slug, true).catch(() => undefined);
           toast.show({
             icon: "check",
             message: res.recording ? "Recording started." : "Recording stopped and saved.",
@@ -801,7 +794,7 @@ function ChautariRoomScreenActive() {
         }
       },
     });
-  }, [recording, isHost, getToken, slug, showRecording, toast]);
+  }, [recording, isHost, getToken, slug, showRecording, noteRecordingConsent, toast]);
   const record =
     canModerate && room.phase === "connected"
       ? { recording, busy: recordingBusy, onToggle: askToggleRecording }
@@ -1005,14 +998,6 @@ function ChautariRoomScreenActive() {
           message="Your name in the room comes from your profile. Check your connection and try again."
           onRetry={() => void refetchProfile()}
         />
-      </Shell>
-    );
-  }
-
-  if (recordingStep === "ask") {
-    return (
-      <Shell onBack={goBack} onShare={null} title={title}>
-        <RecordedRoomPrompt onJoin={() => setAgreedSlug(slug)} onDecline={goBack} />
       </Shell>
     );
   }
@@ -1730,6 +1715,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: spacing.gutter,
     paddingVertical: 9,
+    // The height with the REC badge, so nothing moves when it appears.
+    minHeight: 38,
     gap: 8,
   },
   chyronDot: { width: 7, height: 7, borderRadius: 3.5 },

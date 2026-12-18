@@ -416,6 +416,23 @@ export async function setHandRaised(
   return { visible: res.visible === true };
 }
 
+/**
+ * Answer "this room is being recorded: stay on stage?". Yes is kept for the
+ * room's life; no moves someone on stage back to listening (a moderator loses
+ * the role). The host is never asked.
+ */
+export async function setRecordingConsent(
+  getToken: GetToken,
+  roomSlug: string,
+  consent: boolean,
+): Promise<void> {
+  await call<{ consent: boolean }>(
+    "/api/chautari/recording-consent",
+    { method: "POST", body: JSON.stringify({ roomSlug, consent }) },
+    getToken,
+  );
+}
+
 export type ModerationAction =
   | "approve_speaker"
   | "deny_speaker"

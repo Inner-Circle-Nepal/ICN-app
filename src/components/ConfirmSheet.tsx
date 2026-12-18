@@ -27,6 +27,11 @@ export interface ConfirmRequest {
   /** Red action (deletes, removes, ends). Otherwise ink. */
   destructive?: boolean;
   onConfirm: () => void | Promise<unknown>;
+  /**
+   * For a question with two real answers: what the left button does. A tap
+   * outside or Back still only closes the sheet, answering nothing.
+   */
+  onCancel?: () => void | Promise<unknown>;
 }
 
 export function ConfirmSheet({
@@ -37,21 +42,22 @@ export function ConfirmSheet({
   onClose: () => void;
 }) {
   const { palette } = useTheme();
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<"confirm" | "cancel" | null>(null);
+  const busy = running !== null;
 
-  const confirm = () => {
+  const run = (which: "confirm" | "cancel") => {
     if (!request || busy) return;
-    const result = request.onConfirm();
+    const result = which === "confirm" ? request.onConfirm() : request.onCancel?.();
     if (!result) {
       onClose();
       return;
     }
-    setBusy(true);
+    setRunning(which);
     void result.then(
       () => undefined,
       () => undefined,
     ).finally(() => {
-      setBusy(false);
+      setRunning(null);
       onClose();
     });
   };
@@ -70,7 +76,7 @@ export function ConfirmSheet({
           ) : null}
           <View style={styles.row}>
             <Pressable
-              onPress={onClose}
+              onPress={() => run("cancel")}
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={request.cancelLabel}
@@ -81,10 +87,14 @@ export function ConfirmSheet({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={[styles.btnText, { color: palette.ink }]}>{request.cancelLabel}</Text>
+              {running === "cancel" ? (
+                <ActivityIndicator size="small" color={palette.ink} />
+              ) : (
+                <Text style={[styles.btnText, { color: palette.ink }]}>{request.cancelLabel}</Text>
+              )}
             </Pressable>
             <Pressable
-              onPress={confirm}
+              onPress={() => run("confirm")}
               disabled={busy}
               accessibilityRole="button"
               accessibilityLabel={request.confirmLabel}
@@ -95,7 +105,7 @@ export function ConfirmSheet({
                 pressed && styles.pressed,
               ]}
             >
-              {busy ? (
+              {running === "confirm" ? (
                 <ActivityIndicator size="small" color={actionText} />
               ) : (
                 <Text style={[styles.btnText, { color: actionText }]}>

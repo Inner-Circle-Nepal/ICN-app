@@ -39,6 +39,7 @@ import { ThemeProvider, useAppTheme } from "@/theme/ThemeContext";
 import { BookmarksProvider } from "@/features/bookmarks/BookmarksContext";
 import { BottomNav } from "@/components/BottomNav";
 import { MiniRoomBar } from "@/components/chautari/MiniRoomBar";
+import { RecordingQuestionSheet } from "@/components/chautari/RecordingQuestionSheet";
 import { ActiveRoomProvider } from "@/features/chautari/ActiveRoom";
 import { PushNudgeProvider } from "@/features/pushNudge/context";
 import { PushNudgeSheet } from "@/features/pushNudge/PushNudgeSheet";
@@ -306,6 +307,7 @@ function AppShell() {
         </Stack>
       </View>
       <MiniRoomBar />
+      <RecordingQuestionSheet />
       <BottomNav />
       <PushNudgeSheet />
       {/*
