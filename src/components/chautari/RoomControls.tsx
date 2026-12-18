@@ -143,6 +143,33 @@ export function RoomControls({
 
         <View style={styles.spacer} />
 
+        {/*
+         * Applause first, apart from the reactions: it plays a sound for
+         * everyone, and next to 😊 it was pressed by mistake.
+         */}
+        {canModerate && onClap ? (
+          <Pressable
+            ref={helpRef?.("clap")}
+            onPress={() => {
+              tick();
+              onClap();
+            }}
+            disabled={!connected}
+            accessibilityRole="button"
+            accessibilityLabel="Applause: play a clapping sound for everyone in the room"
+            accessibilityState={{ disabled: !connected }}
+            style={({ pressed }) => [
+              styles.round,
+              // A stronger ring than the reactions': this one is heard by everyone.
+              { borderColor: palette.ink, borderWidth: 2, opacity: connected ? 1 : 0.4 },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.clap} accessible={false}>
+              👏
+            </Text>
+          </Pressable>
+        ) : null}
         {canModerate ? (
           <Pressable
             ref={helpRef?.("hands")}
@@ -173,28 +200,6 @@ export function RoomControls({
           </Pressable>
         ) : null}
 
-        {canModerate && onClap ? (
-          <Pressable
-            ref={helpRef?.("clap")}
-            onPress={() => {
-              tick();
-              onClap();
-            }}
-            disabled={!connected}
-            accessibilityRole="button"
-            accessibilityLabel="Applause: play a clapping sound for everyone in the room"
-            accessibilityState={{ disabled: !connected }}
-            style={({ pressed }) => [
-              styles.round,
-              { borderColor: palette.rule2, opacity: connected ? 1 : 0.4 },
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.clap} accessible={false}>
-              👏
-            </Text>
-          </Pressable>
-        ) : null}
 
         {onReact ? (
           <Pressable
