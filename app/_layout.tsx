@@ -263,6 +263,10 @@ function AppShell() {
             name="recordings/[id]"
             options={{ animation: "slide_from_right" }}
           />
+          <Stack.Screen
+            name="follows"
+            options={{ animation: "slide_from_right" }}
+          />
           {/* Writing a post rises from the bottom, like a sheet. */}
           <Stack.Screen
             name="post/new"

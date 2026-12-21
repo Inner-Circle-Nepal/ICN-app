@@ -168,6 +168,13 @@ export default function PublicProfileScreen() {
                   {status?.follower_count === 1 ? "follower" : "followers"}
                 </Text>
               </View>
+              {/* Counts only: who is in the lists is private to their owner (2026-12-18). */}
+              {status?.following_count !== undefined ? (
+                <View style={styles.statCell}>
+                  <Text style={[styles.statValue, { color: palette.ink }]}>{status.following_count}</Text>
+                  <Text style={[styles.statLabel, { color: palette.quiet }]}>following</Text>
+                </View>
+              ) : null}
             </View>
 
             {status?.is_self ? (

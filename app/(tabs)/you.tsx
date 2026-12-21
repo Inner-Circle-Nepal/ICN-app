@@ -129,6 +129,7 @@ function YouActive() {
   }
 
   const followers = status.data?.follower_count;
+  const following = status.data?.following_count;
   return (
     <View>
       <View style={styles.header}>
@@ -138,12 +139,35 @@ function YouActive() {
         {profile.bio ? (
           <Text style={[styles.bio, { color: palette.ink2 }]}>{profile.bio}</Text>
         ) : null}
-        <Text style={[styles.stats, { color: palette.quiet }]}>
-          <Text style={[styles.statValue, { color: palette.ink }]}>
-            {followers ?? "–"}
-          </Text>
-          {followers === 1 ? " follower" : " followers"}
-        </Text>
+        {/* Only you see who is in these lists (decided 2026-12-18): they open from here. */}
+        <View style={styles.statsRow}>
+          <Pressable
+            onPress={() => router.push({ pathname: "/follows", params: { list: "followers" } })}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`${followers ?? 0} ${followers === 1 ? "follower" : "followers"}. See who`}
+          >
+            <Text style={[styles.stats, { color: palette.quiet }]}>
+              <Text style={[styles.statValue, { color: palette.ink }]}>{followers ?? "–"}</Text>
+              {followers === 1 ? " follower" : " followers"}
+            </Text>
+          </Pressable>
+          {following !== undefined ? (
+            <>
+              <Text style={[styles.stats, { color: palette.quiet }]}>·</Text>
+              <Pressable
+                onPress={() => router.push({ pathname: "/follows", params: { list: "following" } })}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`${following} following. See who`}
+              >
+                <Text style={[styles.stats, { color: palette.quiet }]}>
+                  <Text style={[styles.statValue, { color: palette.ink }]}>{following}</Text> following
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
       </View>
       <Pressable
         onPress={() => router.push("/profile")}
@@ -430,7 +454,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
     maxWidth: 360,
   },
-  stats: { fontFamily: fontFamilies.sansRegular, fontSize: 14, marginTop: 14 },
+  statsRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
+  stats: { fontFamily: fontFamilies.sansRegular, fontSize: 14 },
   statValue: { fontFamily: fontFamilies.sansMedium, fontVariant: ["tabular-nums"] },
   coinStrip: { marginTop: 14, paddingBottom: 12, borderBottomWidth: 1 },
   outlineBtn: { marginTop: 22, borderWidth: 1, paddingVertical: 12, alignItems: "center" },

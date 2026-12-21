@@ -23,7 +23,7 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Push tokens and per-type opt-ins | Supabase RPCs | `pushRegistry.ts` |
 | Which reader a phone's push token belongs to | Site `POST`/`DELETE /api/reader/push-token` (Clerk bearer) | `readerProfile.ts`, `PushAccountLink.tsx` |
 | Reader profiles, follows | Site `/api/reader/*` (Clerk bearer) | `readerProfile.ts` |
-| A reader's own followers and following lists (not deployed yet) | Site `GET /api/reader/profile/[username]/followers`, `GET /api/reader/profile/[username]/following` (Clerk bearer, owner only) | not yet |
+| A reader's own followers and following lists (not deployed yet) | Site `GET /api/reader/profile/[username]/followers`, `GET /api/reader/profile/[username]/following` (Clerk bearer, owner only) | `readerProfile.ts` (`getFollowList`), `useFollowList.ts` |
 | People search, @handle dropdowns | Supabase RPC `search_reader_profiles` (anon key; `supabase/legacy-migrations/20261118_reader_profile_search.sql`) | `readerSearch.ts` |
 | Chautari | Site `/api/chautari/*` at `CHAUTARI_API_URL` (Clerk bearer) | `chautari.ts` |
 | Reports | Site `POST /api/reader/report` (Clerk bearer) | `readerProfile.ts` |

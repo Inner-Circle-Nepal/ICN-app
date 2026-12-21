@@ -56,8 +56,24 @@ export type FollowStatus = {
   /** The viewer asked to hear about this reader's Chautari rooms. */
   notify?: boolean;
   follower_count: number;
+  /** How many they follow. Absent from sites before the follow lists. */
+  following_count?: number;
   is_self: boolean;
 };
+
+/** One person in a reader's followers or following list. */
+export type FollowPerson = {
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  followed_at: string;
+  /** Whether the list's owner follows them (always true in `following`). */
+  is_following: boolean;
+};
+
+export type FollowListKind = "followers" | "following";
+
+export type FollowListPage = { people: FollowPerson[]; nextCursor: string | null };
 
 export type FollowResult = {
   follower_count: number;
@@ -252,6 +268,26 @@ export async function checkUsername(username: string): Promise<UsernameCheck> {
 /* -------------------------------------------------------------------------- */
 /*  Follows                                                                    */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * A reader's followers or the people they follow, newest first, 30 a page.
+ * Private to their owner: anyone else gets `lists_private` (403); an unknown
+ * or suspended reader `profile_not_found` (404). Both throw ReaderApiError.
+ */
+export async function getFollowList(
+  getToken: GetToken,
+  username: string,
+  list: FollowListKind,
+  cursor?: string | null,
+): Promise<FollowListPage> {
+  const path = `/api/reader/profile/${encodeURIComponent(username)}/${list}`;
+  const res = await call<{ people: FollowPerson[]; nextCursor: string | null }>(
+    cursor ? `${path}?cursor=${encodeURIComponent(cursor)}` : path,
+    { method: "GET" },
+    { getToken },
+  );
+  return { people: res?.people ?? [], nextCursor: res?.nextCursor ?? null };
+}
 
 export async function getFollowStatus(
   username: string,
