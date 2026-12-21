@@ -25,6 +25,8 @@ import { ReaderApiError } from "@/lib/api/readerProfile";
 import { BottomSheet } from "@/components/chautari/BottomSheet";
 import { FollowAlertPrompt, FollowAlertToggle } from "@/components/FollowAlertPrompt";
 import { ReportForm } from "@/components/chautari/ReportForm";
+import { ProfilePosts } from "@/components/posts/ProfilePosts";
+import { isClerkConfigured } from "@/constants/config";
 import { useSendReport } from "@/features/reports/useSendReport";
 import { useToast } from "@/components/Toast";
 import { ErrorMessage } from "@/components/ErrorMessage";
@@ -228,6 +230,18 @@ export default function PublicProfileScreen() {
               />
             ) : null}
 
+            {/* Their posts (2026-12-21); your own are on the You tab. */}
+            {isClerkConfigured && !status?.is_self ? (
+              <View style={[styles.postsBlock, { borderTopColor: palette.rule }]}>
+                <Text style={[styles.postsLabel, { color: palette.quiet }]}>Posts</Text>
+                <ProfilePosts
+                  username={profile.username}
+                  emptyTitle="No posts yet"
+                  emptyText={`When @${profile.username} posts, it shows here.`}
+                />
+              </View>
+            ) : null}
+
             {status && !status.is_self ? (
               <View style={styles.reportBlock}>
                 <Pressable
@@ -351,6 +365,8 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginTop: 10,
   },
+  postsBlock: { marginTop: 28, paddingTop: 14, borderTopWidth: 1 },
+  postsLabel: { fontFamily: fontFamilies.sansMedium, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase" },
   statsRow: {
     flexDirection: "row",
     justifyContent: "center",

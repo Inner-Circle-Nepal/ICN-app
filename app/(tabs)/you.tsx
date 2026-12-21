@@ -25,8 +25,7 @@ import { useGiftsEnabled } from "@/features/wallet/useWallet";
 import { CoinWallet } from "@/components/chautari/CoinWallet";
 import { useMyRecordings } from "@/features/recordings/useRecordings";
 import { expiresSoon } from "@/features/recordings/format";
-import { flattenPosts, useProfilePosts } from "@/features/posts/usePosts";
-import { PostCard } from "@/components/posts/PostCard";
+import { ProfilePosts } from "@/components/posts/ProfilePosts";
 import { RecordingRow } from "@/components/recordings/RecordingRow";
 import { SavedSection } from "@/components/SavedSection";
 
@@ -250,23 +249,6 @@ function ProfileSections({ username }: { username: string }) {
 function MyPosts({ username }: { username: string }) {
   const router = useRouter();
   const { palette } = useTheme();
-  const posts = useProfilePosts(username);
-  const [now] = useState(() => Date.now());
-  const list = flattenPosts(posts.data?.pages);
-
-  if (posts.isPending) {
-    return <ActivityIndicator style={styles.sectionLoading} color={palette.quiet} />;
-  }
-  if (posts.isError && !posts.data) {
-    return (
-      <View style={styles.sectionEmpty}>
-        <Text style={[styles.emptyText, { color: palette.quiet }]}>Your posts couldn&apos;t be loaded.</Text>
-        <Pressable onPress={() => void posts.refetch()} hitSlop={8} accessibilityRole="button">
-          <Text style={[styles.textLink, { color: palette.ink }]}>Try again</Text>
-        </Pressable>
-      </View>
-    );
-  }
   return (
     <View>
       <Pressable
@@ -276,33 +258,11 @@ function MyPosts({ username }: { username: string }) {
       >
         <Text style={[styles.writeText, { color: palette.quiet }]}>Write a post…</Text>
       </Pressable>
-      {list.length === 0 ? (
-        <View style={styles.sectionEmpty}>
-          <Text style={[styles.emptyTitle, { color: palette.ink }]}>No posts yet</Text>
-          <Text style={[styles.emptyText, { color: palette.quiet }]}>
-            What you post shows here and in your followers&apos; Following tab.
-          </Text>
-        </View>
-      ) : null}
-      {list.map((post, i) => (
-        <View key={post.id} style={i > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : null}>
-          <PostCard post={post} now={now} />
-        </View>
-      ))}
-      {posts.hasNextPage ? (
-        <Pressable
-          onPress={() => void posts.fetchNextPage()}
-          disabled={posts.isFetchingNextPage}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.outlineBtn, { borderColor: palette.ink }, pressed && styles.pressed]}
-        >
-          {posts.isFetchingNextPage ? (
-            <ActivityIndicator size="small" color={palette.ink} />
-          ) : (
-            <Text style={[styles.outlineText, { color: palette.ink }]}>Show more</Text>
-          )}
-        </Pressable>
-      ) : null}
+      <ProfilePosts
+        username={username}
+        emptyTitle="No posts yet"
+        emptyText="What you post shows here and in your followers' Following tab."
+      />
     </View>
   );
 }

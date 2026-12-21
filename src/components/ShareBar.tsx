@@ -9,6 +9,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
+import { isClerkConfigured } from "@/constants/config";
 import type { Article, ArticleCard } from "@/types/domain";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
@@ -23,6 +25,9 @@ import { BookmarkButton } from "./BookmarkButton";
  *     (`https://icn.news/{category}/{slug}`) so shared links resolve for
  *     anyone, with or without the app installed.
  *   - Includes the persistent Bookmark button.
+ *   - "Share to your followers" opens the post composer with the story
+ *     attached as a card (`/post/new?story=<slug>`, 2026-12-21). Signed out,
+ *     the composer asks them to sign in.
  */
 
 interface ShareBarProps {
@@ -32,6 +37,7 @@ interface ShareBarProps {
 
 export function ShareBar({ article, style }: ShareBarProps) {
   const { palette } = useTheme();
+  const router = useRouter();
   const [sharedFeedback, setSharedFeedback] = useState(false);
 
   const url = canonicalArticleUrl(article.category.slug, article.slug);
@@ -78,6 +84,21 @@ export function ShareBar({ article, style }: ShareBarProps) {
           {sharedFeedback ? "Shared" : "Share story…"}
         </Text>
       </Pressable>
+
+      {isClerkConfigured ? (
+        <>
+          <Text style={[styles.dot, { color: palette.rule2 }]}>·</Text>
+          <Pressable
+            onPress={() => router.push({ pathname: "/post/new", params: { story: article.slug } })}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={`Share "${article.title}" to your followers`}
+            style={styles.actionBtn}
+          >
+            <Text style={[styles.itemText, { color: palette.quiet }]}>To your followers…</Text>
+          </Pressable>
+        </>
+      ) : null}
 
       <Text style={[styles.dot, { color: palette.rule2 }]}>·</Text>
 
