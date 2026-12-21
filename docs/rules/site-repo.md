@@ -10,7 +10,7 @@ Next.js 15 (App Router) + Tailwind v4 + Supabase: the public news site at icn.ne
 
 Where things are:
 - `src/app/api/chautari/*`: rooms (create/end, `[slug]` details, `start`, `mine`), `token` (mints LiveKit join tokens), `hand`, `moderate`, `banner` (resizes uploads with `sharp` into the `chautari-banners` bucket), `discover`, `chat` (live chat), `effect` (applause), `webhook` (LiveKit join, leave, room-finished and egress events), and (on `main`, not deployed yet) `recording` (start/stop), `recording-consent`; recordings are also under `src/app/api/reader/recordings/` and `src/app/api/recordings/shared/`.
-- `src/app/api/reader/*`: `profile/me`, `profile/signup`, `profile/[username]`, `profile/check-username`, `follows`, `report`.
+- `src/app/api/reader/*`: `profile/me`, `profile/signup`, `profile/[username]` (with `follow-status`, `posts`, and the owner-only `followers` and `following`), `profile/check-username`, `follows`, `report`.
 - `src/lib/moderation/`: the word filter, writing reports, and what a suspension does (`suspend.ts`); `src/lib/reader/suspension.ts`: the suspension check; `src/app/admin/reports/`: the review page.
 - `src/lib/chautari/authorize.ts`: **all** Chautari permission rules as pure, unit-tested functions (`decideAccess`, `decideModeration`, `canStartRoom`, `roleAfter`, `decideChatSend`, `canDeleteChat`, `decideRoomEffect`, scheduling rules). Routes only fetch rows and call these. Change rules here and in `tests/chautari-*.test.ts`.
 - `src/lib/chautari/session.ts` (`verifiedUserId`: Clerk session from bearer header or cookie), `livekit.ts` (token minting, participant metadata/attributes), `displayName.ts` (names never fall back to a raw `user_…` Clerk id).

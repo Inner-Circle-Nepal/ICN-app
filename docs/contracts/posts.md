@@ -5,7 +5,7 @@ covers-site: src/lib/reader/posts.ts, src/lib/reader/postViews.ts, src/app/api/r
 
 # Contract: reader posts
 
-### Reader posts (site branch `feat/posts`, not in production yet)
+### Reader posts (site `main`, not deployed yet)
 
 Version 1, decided 2026-12-04. Rules in the site's `src/lib/reader/posts.ts` (pure, tested), views in `postViews.ts`; SQL `site/supabase/2026-12-reader-posts.sql` (local copy `supabase/migrations/20261205000000_reader_posts.sql`). Vault: Deferred work 15.
 - **What a post holds** (`kind`): `text` (up to 500 characters, counted as Postgres counts them, with up to 4 photos), `story` (one of our stories as a card, with an optional comment; no photos), or `recording` (made by the database when a host publishes a recording, removed when they withdraw or delete it; deleting the post also withdraws the recording). Public; no editing, only delete; newest first, no ranking; no likes, comments or notifications yet.
