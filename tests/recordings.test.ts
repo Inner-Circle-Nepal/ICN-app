@@ -12,6 +12,7 @@ import {
   deleteMyRecording,
   getMyRecording,
   getMyRecordings,
+  getSharedRecording,
   setRecordingVisibility,
   type MyRecording,
 } from "@/lib/api/readerProfile";
@@ -103,6 +104,40 @@ describe("recordings client", () => {
       status: 409,
       message: "The recording is still being saved. Try again in a moment.",
     });
+  });
+});
+
+describe("shared recording client", () => {
+  const shared = {
+    id: rec.id,
+    title: "Budget talk",
+    durationMs: 42 * 60_000,
+    recordedAt: rec.recordedAt,
+    host: { username: "host_one", displayName: "Host One", avatarUrl: null },
+    audioUrl: "https://storage.test/a.ogg?sig",
+  };
+
+  it("asks without a session, for anyone with the link", async () => {
+    const fetch = reply(200, { ok: true, recording: shared });
+    expect(await getSharedRecording("uitestsharetoken0000001")).toEqual(shared);
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("https://site.test/api/recordings/shared/uitestsharetoken0000001");
+    expect((init?.headers as Record<string, string>).authorization).toBeUndefined();
+  });
+
+  it("escapes the token into one path segment", async () => {
+    const fetch = reply(404, { ok: false, error: "x", reason: "recording_not_found" });
+    await getSharedRecording("a/b?c");
+    expect(fetch.mock.calls[0][0]).toBe("https://site.test/api/recordings/shared/a%2Fb%3Fc");
+  });
+
+  it("is null only for the site's recording_not_found; other failures are errors", async () => {
+    reply(404, { ok: false, error: "That recording isn't available.", reason: "recording_not_found" });
+    expect(await getSharedRecording("uitestsharetoken0000001")).toBeNull();
+    reply(404, "<html>Not Found</html>");
+    await expect(getSharedRecording("uitestsharetoken0000001")).rejects.toBeInstanceOf(ReaderApiError);
+    reply(429, { ok: false, error: "Too many requests. Please wait a moment.", reason: "rate_limited" });
+    await expect(getSharedRecording("uitestsharetoken0000001")).rejects.toMatchObject({ status: 429 });
   });
 });
 

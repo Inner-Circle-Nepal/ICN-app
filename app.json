@@ -45,6 +45,11 @@
             {
               "scheme": "https",
               "host": "icn.news",
+              "pathPrefix": "/recording/"
+            },
+            {
+              "scheme": "https",
+              "host": "icn.news",
               "pathPrefix": "/nepal/"
             },
             {

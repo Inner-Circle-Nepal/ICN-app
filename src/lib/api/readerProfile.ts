@@ -526,3 +526,33 @@ export async function deleteMyRecording(getToken: GetToken, id: string): Promise
   );
   return res!.recording;
 }
+
+/* -------------------------------------------------------------------------- */
+/*  A shared recording (anyone with the link, no account)                      */
+/* -------------------------------------------------------------------------- */
+
+/** A recording its host shared, as anyone with the link sees it. */
+export interface SharedRecording {
+  id: string;
+  title: string | null;
+  durationMs: number | null;
+  recordedAt: string;
+  /** Null only if the host's profile is gone. */
+  host: { username: string; displayName: string | null; avatarUrl: string | null } | null;
+  /** Signed for 6 hours. */
+  audioUrl: string;
+}
+
+/**
+ * The recording behind an `icn.news/recording/<token>` link. Public: no
+ * sign-in. `null` when it isn't playable (wrong token, link turned off,
+ * deleted, host suspended: the site answers all of these the same way).
+ */
+export async function getSharedRecording(token: string): Promise<SharedRecording | null> {
+  const res = await call<{ ok: true; recording: SharedRecording }>(
+    `/api/recordings/shared/${encodeURIComponent(token)}`,
+    { method: "GET" },
+    { nullOn: 404, nullReason: "recording_not_found" },
+  );
+  return res?.recording ?? null;
+}

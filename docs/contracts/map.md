@@ -34,7 +34,7 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Host earnings (points, per room, top supporters) | Site `GET /api/reader/earnings` (Clerk bearer) | `readerProfile.ts`, shown on `app/chautari/earn.tsx` |
 | Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | `chautari.ts` (`setRecording`, `setRecordingConsent`; consent also goes with `setHandRaised`) |
 | The host's recordings: list, play, share, publish, delete (not deployed yet) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | `readerProfile.ts` (`getMyRecordings`, `getMyRecording`, `setRecordingVisibility`, `deleteMyRecording`), `useRecordings.ts` |
-| A shared recording (not deployed yet) | Site `GET /api/recordings/shared/[token]` (public) | not yet |
+| A shared recording (not deployed yet) | Site `GET /api/recordings/shared/[token]` (public) | `readerProfile.ts` (`getSharedRecording`), `useRecordings.ts` (`useSharedRecording`) |
 | Posts: photo upload, create, delete (not deployed yet) | Site `POST /api/reader/posts/photos`, `POST /api/reader/posts`, `DELETE /api/reader/posts/[id]` (Clerk bearer) | not yet |
 | A reader's posts; playing a recording post (not deployed yet) | Site `GET /api/reader/profile/[username]/posts`, `GET /api/reader/posts/[id]/audio` (public) | not yet |
 | The Following feed (not deployed yet) | Site `GET /api/reader/feed` (Clerk bearer) | not yet |

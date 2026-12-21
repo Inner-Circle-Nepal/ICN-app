@@ -5,6 +5,7 @@ import {
   deleteMyRecording,
   getMyRecording,
   getMyRecordings,
+  getSharedRecording,
   setRecordingVisibility,
   type MyRecording,
   type MyRecordingDetail,
@@ -90,5 +91,20 @@ export function useDeleteRecording() {
   return useMutation({
     mutationFn: (id: string) => deleteMyRecording(getToken, id),
     onSuccess: (rec) => store(qc, userId, rec),
+  });
+}
+
+/**
+ * A recording someone shared (`icn.news/recording/<token>`), for anyone,
+ * signed in or not. `null` data = not available. Not persisted (the key is
+ * not in the query client's persisted list), and the 6-hour link is kept an
+ * hour, as for the host's own.
+ */
+export function useSharedRecording(token: string) {
+  return useQuery({
+    queryKey: ["shared-recording", token] as const,
+    queryFn: () => getSharedRecording(token),
+    enabled: !!token,
+    staleTime: 60 * 60 * 1000,
   });
 }

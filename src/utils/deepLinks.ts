@@ -30,6 +30,8 @@ const RESERVED_TOP_SEGMENTS = new Set([
   "article",
   "category",
   "chautari",
+  "recording",
+  "recordings",
 ]);
 
 export type ResolvedDeepLink =
@@ -41,6 +43,8 @@ export type ResolvedDeepLink =
   | { type: "settings" }
   | { type: "explore" }
   | { type: "chautari"; slug?: string }
+  | { type: "sharedRecording"; token: string }
+  | { type: "recordings"; id?: string }
   | { type: "external"; url: string };
 
 const KNOWN_HOSTS = new Set([
@@ -131,6 +135,18 @@ function resolvePathAndQuery(pathWithQuery: string): ResolvedDeepLink {
     return { type: "chautari", slug: second };
   }
 
+  // A recording someone shared: `icn.news/recording/<token>`, playable
+  // without an account.
+  if (first === "recording" && second && segments.length === 2) {
+    return { type: "sharedRecording", token: second };
+  }
+
+  // The host's own recordings: the path the expiry push carries
+  // (`/recordings/<id>`). Without this it read as `/{category}/{slug}`.
+  if (first === "recordings" && segments.length <= 2) {
+    return { type: "recordings", id: second };
+  }
+
   // Website pagination: `/{category}/page/{n}`
   if (second === "page" && third && !RESERVED_TOP_SEGMENTS.has(first)) {
     return { type: "category", slug: first };
@@ -201,6 +217,10 @@ export function deepLinkToRouterPath(resolved: ResolvedDeepLink): string | null 
       return "/explore";
     case "chautari":
       return resolved.slug ? `/chautari/${encodeURIComponent(resolved.slug)}` : "/chautari";
+    case "sharedRecording":
+      return `/recording/${encodeURIComponent(resolved.token)}`;
+    case "recordings":
+      return resolved.id ? `/recordings/${encodeURIComponent(resolved.id)}` : "/recordings";
     case "external":
       return null;
   }

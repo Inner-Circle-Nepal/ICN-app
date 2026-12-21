@@ -263,6 +263,10 @@ function AppShell() {
             options={{ animation: "slide_from_right" }}
           />
           <Stack.Screen
+            name="recording/[token]"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
             name="settings/index"
             options={{ animation: "slide_from_right" }}
           />

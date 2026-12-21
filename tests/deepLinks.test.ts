@@ -58,6 +58,23 @@ describe("deepLinks", () => {
     expect(tab && deepLinkToRouterPath(tab)).toBe("/chautari");
   });
 
+  it("resolves recording paths instead of reading them as stories", () => {
+    const shared = resolveDeepLink("https://icn.news/recording/uitestsharetoken0000001");
+    expect(shared).toEqual({ type: "sharedRecording", token: "uitestsharetoken0000001" });
+    expect(shared && deepLinkToRouterPath(shared)).toBe("/recording/uitestsharetoken0000001");
+
+    // The expiry push's path.
+    const push = resolveDeepLink("/recordings/0b6c1c9e-1111-4222-8333-444455556666");
+    expect(push).toEqual({ type: "recordings", id: "0b6c1c9e-1111-4222-8333-444455556666" });
+    expect(push && deepLinkToRouterPath(push)).toBe("/recordings/0b6c1c9e-1111-4222-8333-444455556666");
+
+    const list = resolveDeepLink("/recordings");
+    expect(list && deepLinkToRouterPath(list)).toBe("/recordings");
+
+    // Neither word is a section.
+    expect(resolveDeepLink("https://icn.news/recording")?.type).toBe("external");
+  });
+
   describe("systemLinkTarget (links the OS opens the app with)", () => {
     it("routes shared stories and rooms to their screens", () => {
       expect(systemLinkTarget("https://icn.news/nepse/hydropower-ipo-rules")).toEqual({
@@ -67,6 +84,17 @@ describe("deepLinks", () => {
       expect(systemLinkTarget("https://icn.news/chautari/link-test-u9zln")).toEqual({
         kind: "route",
         path: "/chautari/link-test-u9zln",
+      });
+    });
+
+    it("opens shared recording links on the shared recording screen", () => {
+      expect(systemLinkTarget("https://icn.news/recording/uitestsharetoken0000001")).toEqual({
+        kind: "route",
+        path: "/recording/uitestsharetoken0000001",
+      });
+      expect(systemLinkTarget("https://icn.news/recording/a/b")).toEqual({
+        kind: "route",
+        path: "/recording/a/b",
       });
     });
 

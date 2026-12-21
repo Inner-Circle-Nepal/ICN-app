@@ -12,29 +12,25 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "@clerk/expo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path, Rect } from "react-native-svg";
 
 import { isClerkConfigured } from "@/constants/config";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies, spacing } from "@/theme/tokens";
 import { BackBar } from "@/components/recordings/BackBar";
-import { Scrubber } from "@/components/recordings/Scrubber";
+import { RecordingPlayer } from "@/components/recordings/RecordingPlayer";
 import { ConfirmSheet, type ConfirmRequest } from "@/components/ConfirmSheet";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { ErrorState } from "@/components/ErrorState";
 import { useToast } from "@/components/Toast";
-import { useInActiveRoom } from "@/features/chautari/ActiveRoom";
 import type { MyRecordingDetail, RecordingAction } from "@/lib/api/readerProfile";
 import {
   useDeleteRecording,
   useMyRecording,
   useRecordingVisibility,
 } from "@/features/recordings/useRecordings";
-import { useRecordingPlayer } from "@/features/recordings/useRecordingPlayer";
 import {
   audienceLabel,
-  clockTime,
   deletedLabel,
   expiresSoon,
   expiryLabel,
@@ -46,8 +42,8 @@ import {
 
 /**
  * One recording, for its host: play it, share a link, publish it to
- * followers, or delete it. Opened from Your recordings, and (step 4) from
- * the expiry push at `/recordings/<id>`.
+ * followers, or delete it. Opened from Your recordings, and from the expiry
+ * push at `/recordings/<id>` (resolved in src/utils/deepLinks.ts).
  */
 export default function RecordingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -241,7 +237,7 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
           <Text style={[styles.notice, { color: palette.red }]}>This recording couldn&apos;t be saved.</Text>
         ) : null}
 
-        {playable ? <Player url={rec.audioUrl} durationMs={rec.durationMs} /> : null}
+        {playable ? <RecordingPlayer url={rec.audioUrl} durationMs={rec.durationMs} /> : null}
 
         {playable ? (
           <View style={[styles.audience, { borderTopColor: palette.rule }]}>
@@ -302,75 +298,6 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
   );
 }
 
-function Player({ url, durationMs }: { url: string | null; durationMs: number | null }) {
-  const { palette } = useTheme();
-  const inRoom = useInActiveRoom();
-  const player = useRecordingPlayer(url);
-  const [dragAt, setDragAt] = useState<number | null>(null);
-
-  // The file's own length once loaded; the server's until then.
-  const duration = player.duration > 0 ? player.duration : (durationMs ?? 0) / 1000;
-  const ready = player.phase === "ready" && !inRoom;
-  const loading = player.phase === "waiting" || player.phase === "loading" || player.buffering;
-
-  // A room playing means this mustn't: pause if one starts while listening.
-  const { playing, toggle } = player;
-  useEffect(() => {
-    if (inRoom && playing) toggle();
-  }, [inRoom, playing, toggle]);
-
-  return (
-    <View style={styles.player}>
-      <View style={styles.playerRow}>
-        <Pressable
-          onPress={player.toggle}
-          disabled={!ready}
-          accessibilityRole="button"
-          accessibilityLabel={player.playing ? "Pause" : "Play"}
-          accessibilityState={{ disabled: !ready, busy: loading }}
-          style={({ pressed }) => [
-            styles.playBtn,
-            { backgroundColor: palette.ink, opacity: ready ? 1 : 0.35 },
-            pressed && styles.pressed,
-          ]}
-        >
-          {loading && !inRoom && player.phase !== "failed" ? (
-            <ActivityIndicator color={palette.paper} />
-          ) : player.playing ? (
-            <PauseIcon color={palette.paper} />
-          ) : (
-            <PlayIcon color={palette.paper} />
-          )}
-        </Pressable>
-        <View style={styles.scrub}>
-          <Scrubber
-            position={player.position}
-            duration={player.phase === "ready" ? duration : 0}
-            disabled={!ready}
-            onSeek={player.seek}
-            onDragging={setDragAt}
-          />
-          <View style={styles.times}>
-            <Text style={[styles.time, { color: palette.quiet }]}>{clockTime(dragAt ?? player.position)}</Text>
-            <Text style={[styles.time, { color: palette.quiet }]}>{clockTime(duration)}</Text>
-          </View>
-        </View>
-      </View>
-      {inRoom ? (
-        <Text style={[styles.playerNote, { color: palette.quiet }]}>
-          You&apos;re in a Chautari room. Leave it to play this recording.
-        </Text>
-      ) : player.phase === "failed" ? (
-        <ErrorMessage compact message="The audio couldn't be loaded. Check your connection, then open the recording again." />
-      ) : player.phase === "unavailable" ? (
-        <Text style={[styles.playerNote, { color: palette.quiet }]}>
-          This version of the app can&apos;t play recordings. Update the app to listen.
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 function ActionRow({
   title,
   detail,
@@ -406,23 +333,6 @@ function ActionRow({
   );
 }
 
-function PlayIcon({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24">
-      <Path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill={color} />
-    </Svg>
-  );
-}
-
-function PauseIcon({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24">
-      <Rect x={6} y={5} width={4} height={14} rx={1} fill={color} />
-      <Rect x={14} y={5} width={4} height={14} rx={1} fill={color} />
-    </Svg>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   loading: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 48 },
@@ -438,13 +348,6 @@ const styles = StyleSheet.create({
   notice: { fontFamily: fontFamilies.sansMedium, fontSize: 13, marginTop: 16 },
   savingRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
   flush: { marginTop: 0 },
-  player: { marginTop: 24 },
-  playerRow: { flexDirection: "row", alignItems: "center", gap: 16 },
-  playBtn: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  scrub: { flex: 1 },
-  times: { flexDirection: "row", justifyContent: "space-between", marginTop: -2 },
-  time: { fontFamily: fontFamilies.sansRegular, fontSize: 12, fontVariant: ["tabular-nums"] },
-  playerNote: { fontFamily: fontFamilies.sansRegular, fontSize: 13, lineHeight: 19, marginTop: 12 },
   audience: { marginTop: 28, paddingTop: 16, borderTopWidth: 1 },
   label: {
     fontFamily: fontFamilies.sansMedium,
