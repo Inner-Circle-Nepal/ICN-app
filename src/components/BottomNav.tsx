@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { useBookmarks } from "@/features/bookmarks/BookmarksContext";
 import { usePushNudge } from "@/features/pushNudge/context";
 import { useQuery } from "@tanstack/react-query";
 import { useLiveRoomUpdates } from "@/features/chautari/useLiveRoomList";
@@ -17,9 +16,10 @@ import { emitTabReselect } from "@/lib/navigation/tabReselect";
 /**
  * Editorial bottom navigation bar.
  *
- * Tabs: Home (`/`), Newsroom (`/explore`), Chautari, Saved, You (the
- * reader's profile; Settings opens from there). The active tab is
- * marked by a filled (or heavier) icon and an ink label.
+ * Tabs: Home (`/`), Newsroom (`/explore`), Chautari (centre), Following
+ * (the social feed; it replaced Saved on 2026-12-21, and Saved moved into
+ * You), You (the reader's profile; Settings opens from there). The active
+ * tab is marked by a filled (or heavier) icon and an ink label.
  */
 
 const ICON = 24;
@@ -27,14 +27,13 @@ const ICON = 24;
 /** Shared with the Chautari tab's list (same key there). */
 const CHAUTARI_ROOMS_KEY = ["chautari-rooms"] as const;
 
-const TAB_ROUTES = new Set(["/", "/explore", "/chautari", "/bookmarks", "/you"]);
+const TAB_ROUTES = new Set(["/", "/explore", "/chautari", "/following", "/you"]);
 
 export function BottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { palette } = useTheme();
-  const { bookmarks } = useBookmarks();
   const { showSettingsDot } = usePushNudge();
 
   /*
@@ -148,19 +147,25 @@ export function BottomNav() {
       ),
     },
     {
-      key: "bookmarks",
-      label: "Saved",
-      href: "/bookmarks" as const,
-      active: activeHref === "/bookmarks",
-      badgeCount: bookmarks.length,
+      key: "following",
+      label: "Following",
+      href: "/following" as const,
+      active: activeHref === "/following",
+      /* Two people, the nearer one in front: the people you follow. */
       icon: (color: string, active: boolean) => (
         <Svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none">
           <Path
-            d="M6 4h12a1 1 0 0 1 1 1v15.5l-7-4-7 4V5a1 1 0 0 1 1-1Z"
+            d="M15.5 4.6a3.2 3.2 0 1 1 0 6.3M18 13.6c2.2.6 3.5 2.3 3.5 4.9v1"
             stroke={color}
             strokeWidth={1.7}
-            fill={active ? color : "none"}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M9 11.2a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2ZM2.5 19.5c0-3.6 2.7-5.9 6.5-5.9s6.5 2.3 6.5 5.9V20h-13v-.5Z"
+            stroke={color}
+            strokeWidth={1.7}
             strokeLinejoin="round"
+            fill={active ? color : "none"}
           />
         </Svg>
       ),
@@ -221,18 +226,7 @@ export function BottomNav() {
           >
             <View style={styles.iconWrap}>
               {tab.icon(color, tab.active)}
-              {tab.badgeCount && tab.badgeCount > 0 ? (
-                <View
-                  style={[
-                    styles.badge,
-                    { backgroundColor: palette.red },
-                  ]}
-                >
-                  <Text style={styles.badgeText}>
-                    {tab.badgeCount > 99 ? "99+" : tab.badgeCount}
-                  </Text>
-                </View>
-              ) : tab.showDot ? (
+              {tab.showDot ? (
                 <View style={[styles.dot, { backgroundColor: palette.red }]} />
               ) : null}
             </View>
@@ -260,23 +254,6 @@ const styles = StyleSheet.create({
     height: 26,
     justifyContent: "center",
     alignItems: "center",
-  },
-  badge: {
-    position: "absolute",
-    top: -4,
-    right: -12,
-    minWidth: 15,
-    height: 15,
-    borderRadius: 7.5,
-    paddingHorizontal: 3.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeText: {
-    color: "#ffffff",
-    fontFamily: fontFamilies.sansMedium,
-    fontSize: 9,
-    fontWeight: "500",
   },
   dot: {
     position: "absolute",

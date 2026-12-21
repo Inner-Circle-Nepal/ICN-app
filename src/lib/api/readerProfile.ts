@@ -101,15 +101,21 @@ type CallOptions = {
    * `is_following` but still returns the public follower count).
    */
   optionalAuth?: boolean;
+  /** Longer than the default 6 s, for uploads (a photo). */
+  timeoutMs?: number;
 };
+
+/** The site request wrapper, shared with the posts client (`posts.ts`). */
+export { call as readerCall };
+export type { CallOptions as ReaderCallOptions };
 
 async function call<T>(
   path: string,
   init: RequestInit,
-  { getToken, nullOn, nullReason, optionalAuth }: CallOptions = {},
+  { getToken, nullOn, nullReason, optionalAuth, timeoutMs }: CallOptions = {},
 ): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), READER_FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs ?? READER_FETCH_TIMEOUT_MS);
 
   let headers: Record<string, string> = { "content-type": "application/json" };
   if (getToken) {

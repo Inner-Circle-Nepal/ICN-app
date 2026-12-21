@@ -59,6 +59,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" />
       <Tabs.Screen name="explore" />
       <Tabs.Screen name="chautari" />
+      <Tabs.Screen name="following" />
+      {/* No longer a tab (2026-12-21): Saved lives in You; this redirects there. */}
       <Tabs.Screen name="bookmarks" />
       <Tabs.Screen name="you" />
     </Tabs>

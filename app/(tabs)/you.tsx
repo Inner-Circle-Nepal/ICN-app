@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useAuth } from "@clerk/expo";
 
@@ -25,6 +25,10 @@ import { useGiftsEnabled } from "@/features/wallet/useWallet";
 import { CoinWallet } from "@/components/chautari/CoinWallet";
 import { useMyRecordings } from "@/features/recordings/useRecordings";
 import { expiresSoon } from "@/features/recordings/format";
+import { flattenPosts, useProfilePosts } from "@/features/posts/usePosts";
+import { PostCard } from "@/components/posts/PostCard";
+import { RecordingRow } from "@/components/recordings/RecordingRow";
+import { SavedSection } from "@/components/SavedSection";
 
 /**
  * The You tab: the reader's own profile, with Settings behind the ⚙.
@@ -33,7 +37,10 @@ import { expiresSoon } from "@/features/recordings/format";
  * profile"). Signed in: the profile header (photo, name, @username, bio,
  * followers) and Edit profile. Signed out: an invitation to sign in. Settings
  * is a pushed screen (`app/settings.tsx`) so it never mixes with the
- * profile's own content as that grows (posts, recordings, saved stories).
+ * profile's own content: under the header, Posts | Recordings | Saved
+ * (2026-12-21, when Saved left the bottom bar for Following). Saved lives on
+ * the phone, so signed-out readers still get it under the invitation.
+ * `/you?section=saved` opens on Saved (the old `/bookmarks` redirects there).
  *
  * Clerk's hooks throw outside <ClerkProvider>, so builds without Clerk get
  * the signed-out page from a component that never calls them.
@@ -51,7 +58,7 @@ export default function YouScreen() {
         onScroll={trackOffset}
         scrollEventThrottle={80}
       >
-        {isClerkConfigured ? <YouActive /> : <SignedOut />}
+        {isClerkConfigured ? <YouActive /> : <SignedOut withSaved />}
       </ScrollView>
     </YouFrame>
   );
@@ -100,7 +107,7 @@ function YouActive() {
       </View>
     );
   }
-  if (!isSignedIn) return <SignedOut />;
+  if (!isSignedIn) return <SignedOut withSaved />;
   if (isError) {
     return (
       <ErrorState
@@ -155,75 +162,191 @@ function YouActive() {
           <CoinWallet />
         </View>
       ) : null}
-      <RecordingsRow first={!giftsEnabled} />
+      <ProfileSections username={profile.username} />
     </View>
   );
 }
 
-/**
- * The way into Your recordings, once the reader has one (a host who never
- * recorded a room has nothing to open). A red dot when one is about to be
- * deleted, as the expiry pushes warn.
- */
-function RecordingsRow({ first }: { first: boolean }) {
-  const router = useRouter();
-  const { palette } = useTheme();
-  const { data } = useMyRecordings();
-  const [now] = useState(() => Date.now());
-  if (!data || data.length === 0) return null;
+type Section = "posts" | "recordings" | "saved";
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: "posts", label: "Posts" },
+  { id: "recordings", label: "Recordings" },
+  { id: "saved", label: "Saved" },
+];
 
-  const kept = data.filter((r) => !r.deleted);
-  const soon = kept.filter((r) => expiresSoon(r.expiresAt, now)).length;
-  const summary =
-    soon > 0
-      ? `${soon} to be deleted soon`
-      : kept.length === 1
-        ? "1 recording"
-        : `${kept.length} recordings`;
+/** Posts | Recordings | Saved, under the profile header. */
+function ProfileSections({ username }: { username: string }) {
+  const { palette } = useTheme();
+  const params = useLocalSearchParams<{ section?: string }>();
+  const asked = params.section === "saved" || params.section === "recordings" ? params.section : null;
+  const [section, setSection] = useState<Section>(asked ?? "posts");
+  // A link (`?section=saved`) can switch it while the tab stays mounted.
+  const [lastAsked, setLastAsked] = useState(asked);
+  if (asked !== lastAsked) {
+    setLastAsked(asked);
+    if (asked) setSection(asked);
+  }
+  const recordings = useMyRecordings();
+  const [now] = useState(() => Date.now());
+  const soon = (recordings.data ?? []).some((r) => !r.deleted && expiresSoon(r.expiresAt, now));
 
   return (
-    <Pressable
-      onPress={() => router.push("/recordings")}
-      accessibilityRole="button"
-      accessibilityLabel={`Your recordings, ${summary}`}
-      style={({ pressed }) => [
-        styles.linkRow,
-        { borderBottomColor: palette.rule, borderTopColor: palette.rule },
-        // With no coin strip above, it starts a section of its own.
-        first && styles.linkFirst,
-        pressed && styles.pressed,
-      ]}
-    >
-      <View style={styles.linkText}>
-        <Text style={[styles.linkTitle, { color: palette.ink }]}>Your recordings</Text>
-        <Text style={[styles.linkDetail, { color: soon > 0 ? palette.red : palette.quiet }]}>
-          {summary}
-        </Text>
+    <View style={styles.sections}>
+      <View style={[styles.strip, { borderBottomColor: palette.rule }]} accessibilityRole="tablist">
+        {SECTIONS.map((s) => {
+          const active = s.id === section;
+          return (
+            <Pressable
+              key={s.id}
+              onPress={() => setSection(s.id)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={s.id === "recordings" && soon ? "Recordings, one is to be deleted soon" : s.label}
+              style={[styles.stripItem, active && { borderBottomColor: palette.ink }]}
+            >
+              <Text style={[styles.stripText, { color: active ? palette.ink : palette.quiet }]}>{s.label}</Text>
+              {s.id === "recordings" && soon ? (
+                <View style={[styles.stripDot, { backgroundColor: palette.red }]} />
+              ) : null}
+            </Pressable>
+          );
+        })}
       </View>
-      {soon > 0 ? <View style={[styles.linkDot, { backgroundColor: palette.red }]} /> : null}
-      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-        <Path
-          d="M9 6l6 6-6 6"
-          stroke={palette.quiet}
-          strokeWidth={1.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </Pressable>
+      {section === "posts" ? (
+        <MyPosts username={username} />
+      ) : section === "recordings" ? (
+        <MyRecordings />
+      ) : (
+        <SavedSection />
+      )}
+    </View>
   );
 }
 
-function SignedOut() {
+function MyPosts({ username }: { username: string }) {
   const router = useRouter();
+  const { palette } = useTheme();
+  const posts = useProfilePosts(username);
+  const [now] = useState(() => Date.now());
+  const list = flattenPosts(posts.data?.pages);
+
+  if (posts.isPending) {
+    return <ActivityIndicator style={styles.sectionLoading} color={palette.quiet} />;
+  }
+  if (posts.isError && !posts.data) {
+    return (
+      <View style={styles.sectionEmpty}>
+        <Text style={[styles.emptyText, { color: palette.quiet }]}>Your posts couldn&apos;t be loaded.</Text>
+        <Pressable onPress={() => void posts.refetch()} hitSlop={8} accessibilityRole="button">
+          <Text style={[styles.textLink, { color: palette.ink }]}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
-    <Invitation
-      title="Sign in to join the conversation"
-      body="Reading is free. An account lets you follow people, host and speak in Chautari rooms, and post."
-      action="Sign in"
-      onPress={() => router.push("/sign-in")}
-      hideAction={!isClerkConfigured}
-    />
+    <View>
+      <Pressable
+        onPress={() => router.push("/post/new")}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.writeRow, { borderBottomColor: palette.rule }, pressed && styles.pressed]}
+      >
+        <Text style={[styles.writeText, { color: palette.quiet }]}>Write a post…</Text>
+      </Pressable>
+      {list.length === 0 ? (
+        <View style={styles.sectionEmpty}>
+          <Text style={[styles.emptyTitle, { color: palette.ink }]}>No posts yet</Text>
+          <Text style={[styles.emptyText, { color: palette.quiet }]}>
+            What you post shows here and in your followers&apos; Following tab.
+          </Text>
+        </View>
+      ) : null}
+      {list.map((post, i) => (
+        <View key={post.id} style={i > 0 ? { borderTopWidth: 1, borderTopColor: palette.rule } : null}>
+          <PostCard post={post} now={now} />
+        </View>
+      ))}
+      {posts.hasNextPage ? (
+        <Pressable
+          onPress={() => void posts.fetchNextPage()}
+          disabled={posts.isFetchingNextPage}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.outlineBtn, { borderColor: palette.ink }, pressed && styles.pressed]}
+        >
+          {posts.isFetchingNextPage ? (
+            <ActivityIndicator size="small" color={palette.ink} />
+          ) : (
+            <Text style={[styles.outlineText, { color: palette.ink }]}>Show more</Text>
+          )}
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** The host's recordings, as in You → Your recordings (which has the full explanation). */
+function MyRecordings() {
+  const router = useRouter();
+  const { palette } = useTheme();
+  const { data, isPending, isError, refetch } = useMyRecordings();
+  const [now] = useState(() => Date.now());
+
+  if (isPending) return <ActivityIndicator style={styles.sectionLoading} color={palette.quiet} />;
+  if (isError && !data) {
+    return (
+      <View style={styles.sectionEmpty}>
+        <Text style={[styles.emptyText, { color: palette.quiet }]}>Your recordings couldn&apos;t be loaded.</Text>
+        <Pressable onPress={() => void refetch()} hitSlop={8} accessibilityRole="button">
+          <Text style={[styles.textLink, { color: palette.ink }]}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (!data || data.length === 0) {
+    return (
+      <View style={styles.sectionEmpty}>
+        <Text style={[styles.emptyTitle, { color: palette.ink }]}>No recordings yet</Text>
+        <Text style={[styles.emptyText, { color: palette.quiet }]}>
+          When you host a Chautari room, press the cassette in its top bar to record it.
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View>
+      <Text style={[styles.sectionNote, { color: palette.quiet }]}>
+        Only you can hear a recording until you share or publish it. One nobody else can hear is deleted 10
+        days after the room.
+      </Text>
+      {data.map((rec) => (
+        <RecordingRow key={rec.id} rec={rec} now={now} onOpen={() => router.push(`/recordings/${rec.id}`)} />
+      ))}
+    </View>
+  );
+}
+
+function SignedOut({ withSaved }: { withSaved?: boolean }) {
+  const router = useRouter();
+  const { palette } = useTheme();
+  return (
+    <View>
+      <Invitation
+        title="Sign in to join the conversation"
+        body="Reading is free. An account lets you follow people, host and speak in Chautari rooms, and post."
+        action="Sign in"
+        onPress={() => router.push("/sign-in")}
+        hideAction={!isClerkConfigured}
+      />
+      {withSaved ? (
+        <View style={styles.sections}>
+          <View style={[styles.strip, { borderBottomColor: palette.rule }]}>
+            <View style={[styles.stripItem, { borderBottomColor: palette.ink }]}>
+              <Text style={[styles.stripText, { color: palette.ink }]}>Saved</Text>
+            </View>
+          </View>
+          <SavedSection />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -310,18 +433,6 @@ const styles = StyleSheet.create({
   stats: { fontFamily: fontFamilies.sansRegular, fontSize: 14, marginTop: 14 },
   statValue: { fontFamily: fontFamilies.sansMedium, fontVariant: ["tabular-nums"] },
   coinStrip: { marginTop: 14, paddingBottom: 12, borderBottomWidth: 1 },
-  linkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-  },
-  linkFirst: { marginTop: 20, borderTopWidth: 1 },
-  linkText: { flex: 1, minWidth: 0 },
-  linkTitle: { fontFamily: fontFamilies.serifMedium, fontSize: 17 },
-  linkDetail: { fontFamily: fontFamilies.sansRegular, fontSize: 12, marginTop: 2 },
-  linkDot: { width: 8, height: 8, borderRadius: 4 },
   outlineBtn: { marginTop: 22, borderWidth: 1, paddingVertical: 12, alignItems: "center" },
   outlineText: {
     fontFamily: fontFamilies.sansMedium,
@@ -355,5 +466,28 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     textTransform: "uppercase",
   },
+  sections: { marginTop: 24 },
+  strip: { flexDirection: "row", borderBottomWidth: 1 },
+  stripItem: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 12,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+    marginBottom: -1,
+  },
+  stripText: { fontFamily: fontFamilies.sansMedium, fontSize: 12, letterSpacing: 1.3, textTransform: "uppercase" },
+  stripDot: { width: 7, height: 7, borderRadius: 3.5 },
+  sectionLoading: { marginTop: 32 },
+  sectionEmpty: { alignItems: "center", paddingVertical: 32 },
+  sectionNote: { fontFamily: fontFamilies.sansRegular, fontSize: 12.5, lineHeight: 18, marginTop: 12 },
+  emptyTitle: { fontFamily: fontFamilies.serifMedium, fontSize: 19 },
+  emptyText: { fontFamily: fontFamilies.sansRegular, fontSize: 14, lineHeight: 20, marginTop: 6, textAlign: "center" },
+  textLink: { fontFamily: fontFamilies.sansMedium, fontSize: 13, marginTop: 12, textDecorationLine: "underline" },
+  writeRow: { paddingVertical: 16, borderBottomWidth: 1 },
+  writeText: { fontFamily: fontFamilies.sansRegular, fontSize: 15 },
   pressed: { opacity: 0.75 },
 });

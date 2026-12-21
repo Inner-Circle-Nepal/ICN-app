@@ -19,7 +19,8 @@ export const MAX_REPORT_DETAILS = 1000;
 export type ReportTarget =
   | { kind: "message"; messageId: string; roomSlug: string }
   | { kind: "person"; clerkId: string; roomSlug: string }
-  | { kind: "profile"; username: string };
+  | { kind: "profile"; username: string }
+  | { kind: "post"; postId: string };
 
 /** The request body for POST /api/reader/report. */
 export function reportBody(
@@ -35,5 +36,7 @@ export function reportBody(
       return { ...base, reportedClerkId: target.clerkId, roomSlug: target.roomSlug };
     case "profile":
       return { ...base, reportedUsername: target.username };
+    case "post":
+      return { ...base, postId: target.postId };
   }
 }
