@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 
 import type { DiscoverRoom } from "@/lib/api/chautari";
 import { bookingStamp, formatStartsIn } from "@/features/chautari/schedule";
@@ -13,12 +14,41 @@ import { LockIcon } from "./RoomIcons";
  * The Chautari lobby's two kinds of card: rooms on air now, and rooms on
  * the schedule. Both lead with the room's cover photo when it has one; a
  * room without one gets an ink panel so the grid still reads as covers.
+ * The host's photo and name open their profile (Roadmap item 4,
+ * 2026-12-21); the rest of the card opens the room.
  */
+
+/** Opening the host's profile from a card: a tap target and a screen-reader action. */
+function useHostProfile(room: DiscoverRoom) {
+  const router = useRouter();
+  const username = room.hostUsername ?? null;
+  const open = username ? () => router.push(`/user/${encodeURIComponent(username)}`) : null;
+  const a11y = open
+    ? {
+        accessibilityActions: [{ name: "activate" as const }, { name: "hostProfile", label: "Open the host's profile" }],
+        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
+          if (e.nativeEvent.actionName === "hostProfile") open();
+        },
+      }
+    : {};
+  return { open, a11y };
+}
+
+/** The host's photo and name; a tap opens their profile when we know who they are. */
+function HostTap({ onPress, style, children }: { onPress: (() => void) | null; style: object; children: React.ReactNode }) {
+  if (!onPress) return <View style={style}>{children}</View>;
+  return (
+    <Pressable onPress={onPress} hitSlop={6} style={({ pressed }) => [style, pressed && styles.hostPressed]}>
+      {children}
+    </Pressable>
+  );
+}
 
 /* --------------------------------------------------------------------- Live */
 
 export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: () => void }) {
   const { palette } = useTheme();
+  const host = useHostProfile(room);
   const onAir = useOnAir(room.startedAt);
   const listening = room.listeners + room.speakers;
 
@@ -37,6 +67,7 @@ export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: (
       ]
         .filter(Boolean)
         .join(". ")}
+      {...host.a11y}
       style={({ pressed }) => [
         styles.liveCard,
         { borderColor: palette.ink, backgroundColor: palette.paper },
@@ -65,19 +96,21 @@ export function LiveRoomCard({ room, onPress }: { room: DiscoverRoom; onPress: (
         ) : null}
 
         <View style={[styles.liveFoot, { borderTopColor: palette.rule }]}>
-          <Avatar
-            name={room.hostName ?? "Host"}
-            size="sm"
-            imageUrl={room.hostAvatarUrl ?? null}
-          />
-          <View style={styles.liveFootText}>
-            <Text style={[styles.hostName, { color: palette.ink }]} numberOfLines={1}>
-              {room.hostName ?? "Chautari host"}
-            </Text>
-            <Text style={[styles.counts, { color: palette.quiet }]} numberOfLines={1}>
-              {listening} in the room · {room.speakers} on stage
-            </Text>
-          </View>
+          <HostTap onPress={host.open} style={styles.hostTap}>
+            <Avatar
+              name={room.hostName ?? "Host"}
+              size="sm"
+              imageUrl={room.hostAvatarUrl ?? null}
+            />
+            <View style={styles.liveFootText}>
+              <Text style={[styles.hostName, { color: palette.ink }]} numberOfLines={1}>
+                {room.hostName ?? "Chautari host"}
+              </Text>
+              <Text style={[styles.counts, { color: palette.quiet }]} numberOfLines={1}>
+                {listening} in the room · {room.speakers} on stage
+              </Text>
+            </View>
+          </HostTap>
           {room.inviteOnly && !room.isFull ? (
             <View style={styles.lockedJoin}>
               <LockIcon color={palette.red} size={13} locked />
@@ -187,6 +220,7 @@ function UpcomingCard({
   onPress: () => void;
 }) {
   const { palette } = useTheme();
+  const host = useHostProfile(room);
   const stamp = room.scheduledFor ? bookingStamp(room.scheduledFor) : null;
   const startsIn = room.scheduledFor
     ? formatStartsIn(new Date(room.scheduledFor).getTime() - now)
@@ -197,6 +231,7 @@ function UpcomingCard({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${room.title}. ${stamp ? `${stamp.day} ${stamp.time} Kathmandu time, ${startsIn}` : "Scheduled"}.${room.hostName ? ` Hosted by ${room.hostName}.` : ""}`}
+      {...host.a11y}
       style={({ pressed }) => [
         styles.upCard,
         { borderColor: palette.rule2, backgroundColor: palette.paper },
@@ -219,12 +254,12 @@ function UpcomingCard({
         <Text style={[styles.upTitle, { color: palette.ink }]} numberOfLines={2}>
           {room.title}
         </Text>
-        <View style={styles.upHost}>
+        <HostTap onPress={host.open} style={styles.upHost}>
           <Avatar name={room.hostName ?? "Host"} size="sm" imageUrl={room.hostAvatarUrl ?? null} />
           <Text style={[styles.upHostName, { color: palette.quiet }]} numberOfLines={1}>
             {room.hostName ?? "Chautari host"}
           </Text>
-        </View>
+        </HostTap>
       </View>
     </Pressable>
   );
@@ -233,6 +268,8 @@ function UpcomingCard({
 const styles = StyleSheet.create({
   lockedJoin: { flexDirection: "row", alignItems: "center", gap: 4 },
   pressed: { opacity: 0.85 },
+  hostPressed: { opacity: 0.6 },
+  hostTap: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   fill: { width: "100%", height: "100%" },
 
   liveCard: { borderWidth: 1, borderTopWidth: 3, marginTop: 16 },
