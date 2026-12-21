@@ -444,3 +444,85 @@ export async function syncPurchases(getToken: GetToken): Promise<ConfirmResult> 
   );
   return { results: res!.results, balance: res!.balance };
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Your recordings (Chautari rooms the reader hosted)                         */
+/* -------------------------------------------------------------------------- */
+
+export type RecordingStatus = "starting" | "active" | "stopping" | "complete" | "failed";
+export type RecordingVisibility = "private" | "shared" | "published";
+export type RecordingAction = "share" | "unshare" | "publish" | "unpublish";
+
+/** A recording as its host sees it (the site's `ownerView`). */
+export interface MyRecording {
+  id: string;
+  /** The room's title when recording started. */
+  title: string | null;
+  roomSlug: string | null;
+  status: RecordingStatus;
+  recordedAt: string;
+  endedAt: string | null;
+  durationMs: number | null;
+  sizeBytes: number | null;
+  /** Published wins over shared; `shareUrl` and `publishedAt` say each one. */
+  visibility: RecordingVisibility;
+  shareUrl: string | null;
+  sharedAt: string | null;
+  publishedAt: string | null;
+  /** When it will be deleted unless shared or published; null if it won't be. */
+  expiresAt: string | null;
+  deleted: boolean;
+  deletedReason: "expired" | "host" | "suspension" | "staff" | null;
+}
+
+export interface MyRecordingDetail extends MyRecording {
+  /** Signed for 6 hours; null unless complete and not deleted. */
+  audioUrl: string | null;
+}
+
+/** Newest first, including ones deleted in the last 30 days. */
+export async function getMyRecordings(getToken: GetToken): Promise<MyRecording[]> {
+  const res = await call<{ ok: true; recordings: MyRecording[] }>(
+    "/api/reader/recordings",
+    { method: "GET" },
+    { getToken },
+  );
+  return res!.recordings;
+}
+
+/** One of the reader's recordings with a playback link, or null if it isn't theirs or doesn't exist. */
+export async function getMyRecording(
+  getToken: GetToken,
+  id: string,
+): Promise<MyRecordingDetail | null> {
+  const res = await call<{ ok: true; recording: MyRecordingDetail }>(
+    `/api/reader/recordings/${encodeURIComponent(id)}`,
+    { method: "GET" },
+    { getToken, nullOn: 404, nullReason: "recording_not_found" },
+  );
+  return res?.recording ?? null;
+}
+
+/** Share / stop sharing / publish / unpublish. Returns the recording as it now is. */
+export async function setRecordingVisibility(
+  getToken: GetToken,
+  id: string,
+  action: RecordingAction,
+): Promise<MyRecording> {
+  const res = await call<{ ok: true; recording: MyRecording }>(
+    `/api/reader/recordings/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify({ action }) },
+    { getToken },
+  );
+  return res!.recording;
+}
+
+/** Deletes the audio now; the row stays listed, marked deleted, for 30 days. */
+export async function deleteMyRecording(getToken: GetToken, id: string): Promise<MyRecording> {
+  const res = await call<{ ok: true; recording: MyRecording }>(
+    `/api/reader/recordings/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    { getToken },
+  );
+  return res!.recording;
+}

@@ -255,6 +255,14 @@ function AppShell() {
             options={{ animation: "slide_from_right" }}
           />
           <Stack.Screen
+            name="recordings/index"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="recordings/[id]"
+            options={{ animation: "slide_from_right" }}
+          />
+          <Stack.Screen
             name="settings/index"
             options={{ animation: "slide_from_right" }}
           />

@@ -173,6 +173,15 @@ function RoomRunner({
   return null;
 }
 
+/**
+ * Whether the reader is in a room (connecting, live or reconnecting), without
+ * following the room's state: for screens that only need to know, such as a
+ * recording's player, which must not play over a live room.
+ */
+export function useInActiveRoom(): boolean {
+  return useContext(ActiveRoomContext)?.active != null;
+}
+
 export function useActiveRoom() {
   const api = useContext(ActiveRoomContext);
   if (!api) throw new Error("useActiveRoom must be used inside ActiveRoomProvider");

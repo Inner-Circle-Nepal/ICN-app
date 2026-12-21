@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -23,6 +23,8 @@ import { PersonIcon } from "@/components/PersonIcon";
 import { useTabReselectTop } from "@/lib/navigation/useTabReselectTop";
 import { useGiftsEnabled } from "@/features/wallet/useWallet";
 import { CoinWallet } from "@/components/chautari/CoinWallet";
+import { useMyRecordings } from "@/features/recordings/useRecordings";
+import { expiresSoon } from "@/features/recordings/format";
 
 /**
  * The You tab: the reader's own profile, with Settings behind the ⚙.
@@ -153,7 +155,62 @@ function YouActive() {
           <CoinWallet />
         </View>
       ) : null}
+      <RecordingsRow first={!giftsEnabled} />
     </View>
+  );
+}
+
+/**
+ * The way into Your recordings, once the reader has one (a host who never
+ * recorded a room has nothing to open). A red dot when one is about to be
+ * deleted, as the expiry pushes warn.
+ */
+function RecordingsRow({ first }: { first: boolean }) {
+  const router = useRouter();
+  const { palette } = useTheme();
+  const { data } = useMyRecordings();
+  const [now] = useState(() => Date.now());
+  if (!data || data.length === 0) return null;
+
+  const kept = data.filter((r) => !r.deleted);
+  const soon = kept.filter((r) => expiresSoon(r.expiresAt, now)).length;
+  const summary =
+    soon > 0
+      ? `${soon} to be deleted soon`
+      : kept.length === 1
+        ? "1 recording"
+        : `${kept.length} recordings`;
+
+  return (
+    <Pressable
+      onPress={() => router.push("/recordings")}
+      accessibilityRole="button"
+      accessibilityLabel={`Your recordings, ${summary}`}
+      style={({ pressed }) => [
+        styles.linkRow,
+        { borderBottomColor: palette.rule, borderTopColor: palette.rule },
+        // With no coin strip above, it starts a section of its own.
+        first && styles.linkFirst,
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={styles.linkText}>
+        <Text style={[styles.linkTitle, { color: palette.ink }]}>Your recordings</Text>
+        <Text style={[styles.linkDetail, { color: soon > 0 ? palette.red : palette.quiet }]}>
+          {summary}
+        </Text>
+      </View>
+      {soon > 0 ? <View style={[styles.linkDot, { backgroundColor: palette.red }]} /> : null}
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Path
+          d="M9 6l6 6-6 6"
+          stroke={palette.quiet}
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </Pressable>
   );
 }
 
@@ -253,6 +310,18 @@ const styles = StyleSheet.create({
   stats: { fontFamily: fontFamilies.sansRegular, fontSize: 14, marginTop: 14 },
   statValue: { fontFamily: fontFamilies.sansMedium, fontVariant: ["tabular-nums"] },
   coinStrip: { marginTop: 14, paddingBottom: 12, borderBottomWidth: 1 },
+  linkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  linkFirst: { marginTop: 20, borderTopWidth: 1 },
+  linkText: { flex: 1, minWidth: 0 },
+  linkTitle: { fontFamily: fontFamilies.serifMedium, fontSize: 17 },
+  linkDetail: { fontFamily: fontFamilies.sansRegular, fontSize: 12, marginTop: 2 },
+  linkDot: { width: 8, height: 8, borderRadius: 4 },
   outlineBtn: { marginTop: 22, borderWidth: 1, paddingVertical: 12, alignItems: "center" },
   outlineText: {
     fontFamily: fontFamilies.sansMedium,
