@@ -157,10 +157,11 @@
         }
       ],
       "./plugins/withOptionalHardware",
+      "./plugins/withMediaNotificationIcon",
       [
         "expo-audio",
         {
-          "enableBackgroundPlayback": false
+          "enableBackgroundPlayback": true
         }
       ],
       "expo-localization",

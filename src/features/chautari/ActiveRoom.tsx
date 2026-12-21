@@ -4,13 +4,22 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { useAuth } from "@clerk/expo";
+import { router, usePathname } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import { useMyProfile } from "@/features/profile/useMyProfile";
 import { isClerkConfigured } from "@/constants/config";
-import { startBackgroundAudio, stopBackgroundAudio } from "@/lib/livekit/backgroundAudio";
+import { getRoomDetails } from "@/lib/api/chautari";
+import {
+  onTrayAction,
+  startBackgroundAudio,
+  stopBackgroundAudio,
+  trayLine,
+} from "@/lib/livekit/backgroundAudio";
 import { isLiveKitAvailable } from "@/lib/livekit/platform";
 import { useChautariRoom, type ChautariRoomState } from "./useChautariRoom";
 
@@ -102,6 +111,34 @@ export function ActiveRoomProvider({ children }: { children: React.ReactNode }) 
     setActive(null);
   }, [store]);
 
+  // Where the reader is, so the tray's Leave can close the room's screen as
+  // the in-app Leave does (left open, it would show a room that's gone).
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  useEffect(() => {
+    pathRef.current = pathname;
+  }, [pathname]);
+
+  // The tray's buttons (Android). Leave is "leave quietly": the room carries on.
+  useEffect(
+    () =>
+      onTrayAction((action) => {
+        const r = store.get();
+        if (!r) return;
+        if (action === "leave") {
+          const slug = active?.slug;
+          leave();
+          if (slug && decodeURIComponent(pathRef.current) === `/chautari/${slug}`) {
+            if (router.canGoBack()) router.back();
+            else router.replace("/chautari");
+          }
+        }
+        else if (action === "mute" && r.micEnabled) r.toggleMic();
+        else if (action === "unmute" && r.canPublish && !r.micEnabled) r.toggleMic();
+      }),
+    [store, leave, active],
+  );
+
   const api = useMemo(() => ({ active, enter, leave, store }), [active, enter, leave, store]);
 
   return (
@@ -136,7 +173,7 @@ function RoomRunner({
   hintedTitle: string | null;
   store: RoomStore;
 }) {
-  const { isSignedIn, getToken } = useAuth();
+  const { isSignedIn, getToken, userId } = useAuth();
   const { profile } = useMyProfile();
   const displayName = profile?.display_name ?? null;
 
@@ -157,18 +194,45 @@ function RoomRunner({
   }, [isSignedIn, phase, connect]);
 
   /*
+   * The room's banner and host, for the tray. Same cache entry as the room
+   * screen's details (app/chautari/[slug].tsx), so usually no request.
+   */
+  const details = useQuery({
+    queryKey: ["chautari-room", slug, isSignedIn ? (userId ?? null) : null],
+    queryFn: () => getRoomDetails(slug, isSignedIn ? getToken : undefined),
+    enabled: Boolean(slug),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const bannerUrl = details.data?.room.bannerUrl ?? null;
+  const hostName = details.data?.room.host.name ?? null;
+
+  /*
    * Keep the audio alive when the phone locks or the reader switches apps.
    * iOS does this by itself; on Android it takes a foreground service with an
-   * ongoing notification, held for as long as the room is up.
+   * ongoing notification, held for as long as the room is up. That
+   * notification is the room's media-player card in the shade: banner or ICN
+   * artwork, title, how you're in it, and Mute / Leave.
    */
   const inRoom = phase === "connected" || phase === "reconnecting";
   const title = room.identity?.title ?? hintedTitle ?? "Chautari";
   const speaking = room.canPublish;
+  const micOn = room.micEnabled;
   useEffect(() => {
-    if (inRoom) startBackgroundAudio(title, speaking);
-    else stopBackgroundAudio();
-  }, [inRoom, title, speaking]);
+    if (inRoom) {
+      startBackgroundAudio({
+        title,
+        line: trayLine({ speaking, micOn, hostName }),
+        speaking,
+        micOn,
+        bannerUrl,
+      });
+    } else {
+      stopBackgroundAudio();
+    }
+  }, [inRoom, title, speaking, micOn, hostName, bannerUrl]);
   useEffect(() => () => stopBackgroundAudio(), []);
+
 
   return null;
 }

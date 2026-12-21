@@ -23,7 +23,16 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { ErrorState } from "@/components/ErrorState";
 import { useToast } from "@/components/Toast";
+import { SaveToPhone } from "@/components/recordings/SaveToPhone";
 import type { MyRecordingDetail, RecordingAction } from "@/lib/api/readerProfile";
+import type { SavedRecording } from "@/features/recordings/savedIndex";
+import type { NowPlayingItem } from "@/features/recordings/nowPlaying";
+import {
+  removeSavedRecording,
+  savedFileUri,
+  useClaimSavedAsHost,
+  useSavedRecording,
+} from "@/features/recordings/savedRecordings";
 import {
   useDeleteRecording,
   useMyRecording,
@@ -44,6 +53,10 @@ import {
  * One recording, for its host: play it, share a link, publish it to
  * followers, or delete it. Opened from Your recordings, and from the expiry
  * push at `/recordings/<id>` (resolved in src/utils/deepLinks.ts).
+ *
+ * A copy saved on the phone plays from the phone, offline too, and outlives
+ * the 10-day expiry; Delete removes it with the server's (the user,
+ * 2026-12-21; `docs/contracts/recordings.md`).
  */
 export default function RecordingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -65,6 +78,23 @@ function RecordingBody({ id }: { id: string }) {
   const { palette } = useTheme();
   const { isLoaded, isSignedIn } = useAuth();
   const { data: rec, isPending, isError, refetch } = useMyRecording(id);
+  const { hydrated, saved } = useSavedRecording(id);
+
+  if (!hydrated) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={palette.quiet} />
+      </View>
+    );
+  }
+  // The phone's copy, when the server can't say anything about it: offline,
+  // or no longer in the account (deleted rows are kept 30 days, then 404).
+  if (saved && rec === undefined && isError) {
+    return <SavedCopyOnly entry={saved} note="You're offline. This is the copy saved on your phone." />;
+  }
+  if (saved && rec === null) {
+    return <SavedCopyOnly entry={saved} note="It's no longer in your account. This copy is only on this phone." last />;
+  }
 
   if (!isLoaded || (isSignedIn && isPending)) {
     return (
@@ -124,8 +154,15 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
     return () => clearInterval(t);
   }, []);
 
+  const { saved } = useSavedRecording(rec.id);
+  useClaimSavedAsHost(rec.id, true, saved?.kind === "shared");
+  const fileUri = saved ? savedFileUri(saved) : null;
+
   const title = recordingTitle(rec);
-  const playable = rec.status === "complete" && !rec.deleted;
+  /** On the server and ready: sharing, publishing and saving are offered. */
+  const live = rec.status === "complete" && !rec.deleted;
+  /** It can be heard: from the server, or from the phone's copy. */
+  const playable = live || (rec.status === "complete" && !!fileUri);
   const meta = [recordedOn(rec.recordedAt), lengthLabel(rec.durationMs)].filter(Boolean).join(" · ");
   const expiry = expiryLabel(rec.expiresAt, now);
 
@@ -194,9 +231,14 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
   const askDelete = () =>
     setConfirm({
       title: "Delete this recording?",
-      message: rec.shareUrl
-        ? "The audio is deleted for good, and the shared link stops working."
-        : "The audio is deleted for good.",
+      message: [
+        rec.shareUrl
+          ? "The audio is deleted for good, and the shared link stops working."
+          : "The audio is deleted for good.",
+        saved ? "The copy saved on this phone goes too." : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
       confirmLabel: "Delete",
       cancelLabel: "Keep it",
       destructive: true,
@@ -204,6 +246,7 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
         setError(null);
         try {
           await remove.mutateAsync(rec.id);
+          await removeSavedRecording(rec.id);
           toast.show({ icon: "check", message: "Recording deleted." });
           if (router.canGoBack()) router.back();
           else router.replace("/recordings");
@@ -223,7 +266,10 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
         {meta ? <Text style={[styles.meta, { color: palette.quiet }]}>{meta}</Text> : null}
 
         {rec.deleted ? (
-          <Text style={[styles.notice, { color: palette.quiet }]}>{deletedLabel(rec.deletedReason)}.</Text>
+          <Text style={[styles.notice, { color: palette.quiet }]}>
+            {deletedLabel(rec.deletedReason)}.
+            {fileUri ? " Your copy on this phone still plays." : ""}
+          </Text>
         ) : isSaving(rec) ? (
           <View style={styles.savingRow}>
             <ActivityIndicator size="small" color={palette.quiet} />
@@ -237,9 +283,9 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
           <Text style={[styles.notice, { color: palette.red }]}>This recording couldn&apos;t be saved.</Text>
         ) : null}
 
-        {playable ? <RecordingPlayer url={rec.audioUrl} durationMs={rec.durationMs} /> : null}
+        {playable ? <RecordingPlayer item={ownItem(rec, fileUri ?? rec.audioUrl)} durationMs={rec.durationMs} /> : null}
 
-        {playable ? (
+        {live ? (
           <View style={[styles.audience, { borderTopColor: palette.rule }]}>
             <Text style={[styles.label, { color: palette.quiet }]}>Who can hear it</Text>
             <Text style={[styles.audienceText, { color: palette.ink }]}>{audienceLabel(rec)}</Text>
@@ -260,7 +306,7 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
           <ErrorMessage message={error} onDismiss={() => setError(null)} style={styles.error} />
         ) : null}
 
-        {playable ? (
+        {live ? (
           <View style={styles.actions}>
             <ActionRow
               title={rec.shareUrl ? "Share the link" : "Share a link"}
@@ -286,6 +332,16 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
               busy={busy === "publish" || busy === "unpublish"}
               onPress={() => void togglePublish()}
             />
+            <SaveToPhone
+              meta={ownMeta(rec)}
+              audioUrl={rec.audioUrl}
+              sizeHint={rec.sizeBytes}
+              canFetchAgain
+            />
+          </View>
+        ) : playable ? (
+          <View style={styles.actions}>
+            <SaveToPhone meta={ownMeta(rec)} audioUrl={null} canFetchAgain={false} />
           </View>
         ) : null}
 
@@ -295,6 +351,62 @@ function RecordingDetail({ rec }: { rec: MyRecordingDetail }) {
       </ScrollView>
       <ConfirmSheet request={confirm} onClose={() => setConfirm(null)} />
     </>
+  );
+}
+
+type OwnFields = Pick<MyRecordingDetail, "id" | "title" | "recordedAt" | "durationMs"> & {
+  bannerUrl?: string | null;
+};
+
+/** What the phone keeps about the host's own recording. */
+function ownMeta(rec: OwnFields) {
+  return {
+    id: rec.id,
+    kind: "host" as const,
+    token: null,
+    title: rec.title,
+    recordedAt: rec.recordedAt,
+    durationMs: rec.durationMs,
+    host: null,
+    bannerUrl: rec.bannerUrl ?? null,
+  };
+}
+
+/** The host's own recording, for the app's player; null with nothing to play from. */
+function ownItem(rec: OwnFields, url: string | null): NowPlayingItem | null {
+  if (!url) return null;
+  return {
+    id: rec.id,
+    title: recordingTitle(rec),
+    subtitle: "Your recording",
+    url,
+    durationMs: rec.durationMs,
+    route: `/recordings/${rec.id}`,
+    bannerUrl: rec.bannerUrl ?? null,
+  };
+}
+
+/**
+ * The host's recording when only the phone's copy is there to show: offline,
+ * or gone from the account. `last` = the server has no copy any more.
+ */
+function SavedCopyOnly({ entry, note, last }: { entry: SavedRecording; note: string; last?: boolean }) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const meta = [recordedOn(entry.recordedAt), lengthLabel(entry.durationMs)].filter(Boolean).join(" · ");
+  return (
+    <ScrollView
+      contentContainerStyle={[styles.body, { paddingBottom: Math.max(40, insets.bottom + 24) }]}
+    >
+      <Text style={[styles.kicker, { color: palette.red }]}>Chautari recording</Text>
+      <Text style={[styles.title, { color: palette.ink }]}>{recordingTitle(entry)}</Text>
+      {meta ? <Text style={[styles.meta, { color: palette.quiet }]}>{meta}</Text> : null}
+      <Text style={[styles.notice, { color: palette.quiet }]}>{note}</Text>
+      <RecordingPlayer item={ownItem(entry, savedFileUri(entry))} durationMs={entry.durationMs} />
+      <View style={styles.actions}>
+        <SaveToPhone meta={ownMeta(entry)} audioUrl={null} canFetchAgain={!last} />
+      </View>
+    </ScrollView>
   );
 }
 

@@ -471,6 +471,8 @@ export interface MyRecording {
   publishedAt: string | null;
   /** When it will be deleted unless shared or published; null if it won't be. */
   expiresAt: string | null;
+  /** The room's banner, if it had one: the system player's picture. Not sent by the site yet. */
+  bannerUrl?: string | null;
   deleted: boolean;
   deletedReason: "expired" | "host" | "suspension" | "staff" | null;
 }
@@ -541,6 +543,8 @@ export interface SharedRecording {
   host: { username: string; displayName: string | null; avatarUrl: string | null } | null;
   /** Signed for 6 hours. */
   audioUrl: string;
+  /** The room's banner, if it had one. Not sent by the site yet. */
+  bannerUrl?: string | null;
 }
 
 /**

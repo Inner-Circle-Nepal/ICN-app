@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
@@ -6,51 +6,69 @@ import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { useInActiveRoom } from "@/features/chautari/ActiveRoom";
-import { useRecordingPlayer } from "@/features/recordings/useRecordingPlayer";
+import {
+  canPlayRecordings,
+  playRecording,
+  seekRecording,
+  toggleRecording,
+  useNowPlaying,
+  type NowPlayingItem,
+} from "@/features/recordings/nowPlaying";
 import { clockTime } from "@/features/recordings/format";
 
 import { Scrubber } from "./Scrubber";
 
 /**
- * Play / pause and a scrubber for one recording, from its signed link. Used
- * by the host's recording screen and the shared-link screen. Off while a
- * Chautari room is up (the two would play at once), and pauses if one starts.
+ * Play / pause and a scrubber for one recording, on the host's recording
+ * screen and the shared-link screen. It drives the app's one player
+ * (`nowPlaying.ts`), so the audio carries on when the screen is left, in
+ * another app and on the lock screen; this recording shows its progress
+ * here whenever it is the one loaded. Pressing Play loads it, replacing any
+ * other. Off while a Chautari room is up (the two would play at once).
+ *
+ * `item` is null while there is nothing to play from (offline and not saved).
  */
-export function RecordingPlayer({ url, durationMs }: { url: string | null; durationMs: number | null }) {
+export function RecordingPlayer({ item, durationMs }: { item: NowPlayingItem | null; durationMs: number | null }) {
   const { palette } = useTheme();
   const inRoom = useInActiveRoom();
-  const player = useRecordingPlayer(url);
+  const now = useNowPlaying();
   const [dragAt, setDragAt] = useState<number | null>(null);
 
-  // The file's own length once loaded; the server's until then.
-  const duration = player.duration > 0 ? player.duration : (durationMs ?? 0) / 1000;
-  const ready = player.phase === "ready" && !inRoom;
-  const loading = player.phase === "waiting" || player.phase === "loading" || player.buffering;
+  const current = !!item && now.item?.id === item.id;
+  const available = canPlayRecordings();
+  const ready = current ? now.phase === "ready" : !!item;
+  const enabled = available && ready && !inRoom;
+  const loading = current && (now.phase === "loading" || now.buffering) && !inRoom;
+  const failed = current && now.phase === "failed";
 
-  // A room playing means this mustn't: pause if one starts while listening.
-  const { playing, toggle } = player;
-  useEffect(() => {
-    if (inRoom && playing) toggle();
-  }, [inRoom, playing, toggle]);
+  // The file's own length once loaded; the server's until then.
+  const duration = current && now.duration > 0 ? now.duration : (durationMs ?? 0) / 1000;
+  const position = current ? now.position : 0;
+
+  const press = () => {
+    if (!item) return;
+    if (current && now.phase === "ready") toggleRecording();
+    else playRecording(item);
+  };
 
   return (
     <View style={styles.player}>
       <View style={styles.playerRow}>
         <Pressable
-          onPress={player.toggle}
-          disabled={!ready}
+          onPress={press}
+          disabled={!enabled && !failed}
           accessibilityRole="button"
-          accessibilityLabel={player.playing ? "Pause" : "Play"}
-          accessibilityState={{ disabled: !ready, busy: loading }}
+          accessibilityLabel={current && now.playing ? "Pause" : "Play"}
+          accessibilityState={{ disabled: !enabled, busy: loading }}
           style={({ pressed }) => [
             styles.playBtn,
-            { backgroundColor: palette.ink, opacity: ready ? 1 : 0.35 },
+            { backgroundColor: palette.ink, opacity: enabled || failed ? 1 : 0.35 },
             pressed && styles.pressed,
           ]}
         >
-          {loading && !inRoom && player.phase !== "failed" ? (
+          {loading ? (
             <ActivityIndicator color={palette.paper} />
-          ) : player.playing ? (
+          ) : current && now.playing ? (
             <PauseIcon color={palette.paper} />
           ) : (
             <PlayIcon color={palette.paper} />
@@ -58,14 +76,14 @@ export function RecordingPlayer({ url, durationMs }: { url: string | null; durat
         </Pressable>
         <View style={styles.scrub}>
           <Scrubber
-            position={player.position}
-            duration={player.phase === "ready" ? duration : 0}
-            disabled={!ready}
-            onSeek={player.seek}
+            position={position}
+            duration={current && now.phase === "ready" ? duration : 0}
+            disabled={!current || !enabled}
+            onSeek={seekRecording}
             onDragging={setDragAt}
           />
           <View style={styles.times}>
-            <Text style={[styles.time, { color: palette.quiet }]}>{clockTime(dragAt ?? player.position)}</Text>
+            <Text style={[styles.time, { color: palette.quiet }]}>{clockTime(dragAt ?? position)}</Text>
             <Text style={[styles.time, { color: palette.quiet }]}>{clockTime(duration)}</Text>
           </View>
         </View>
@@ -74,9 +92,9 @@ export function RecordingPlayer({ url, durationMs }: { url: string | null; durat
         <Text style={[styles.playerNote, { color: palette.quiet }]}>
           You&apos;re in a Chautari room. Leave it to play this recording.
         </Text>
-      ) : player.phase === "failed" ? (
-        <ErrorMessage compact message="The audio couldn't be loaded. Check your connection, then open the recording again." />
-      ) : player.phase === "unavailable" ? (
+      ) : failed ? (
+        <ErrorMessage compact message="The audio couldn't be loaded. Check your connection, then press play to try again." />
+      ) : !available ? (
         <Text style={[styles.playerNote, { color: palette.quiet }]}>
           This version of the app can&apos;t play recordings. Update the app to listen.
         </Text>

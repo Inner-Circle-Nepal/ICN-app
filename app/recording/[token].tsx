@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,24 +10,46 @@ import { RecordingPlayer } from "@/components/recordings/RecordingPlayer";
 import { Avatar } from "@/components/chautari/Avatar";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/ErrorState";
+import { SaveToPhone } from "@/components/recordings/SaveToPhone";
 import type { SharedRecording } from "@/lib/api/readerProfile";
 import { useSharedRecording } from "@/features/recordings/useRecordings";
+import {
+  dropDeadLink,
+  savedFileUri,
+  useSavedByToken,
+  useSavedRecording,
+} from "@/features/recordings/savedRecordings";
 import { lengthLabel, recordedOn, recordingTitle } from "@/features/recordings/format";
+import type { NowPlayingItem } from "@/features/recordings/nowPlaying";
 
 /**
  * A recording someone shared: `icn.news/recording/<token>`, opened from a
  * link (WhatsApp, a browser) through app/+native-intent.tsx. Anyone can
  * listen, signed in or not; the host manages it from Your recordings.
+ *
+ * Anyone can save it to the phone. Offline, a saved copy plays from the
+ * phone; once the link answers 404 (turned off, deleted, host suspended),
+ * the copy is removed (`docs/contracts/recordings.md`).
  */
 export default function SharedRecordingScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const router = useRouter();
   const { palette } = useTheme();
-  const { data: rec, isPending, isError, refetch } = useSharedRecording(String(token ?? ""));
+  const linkToken = String(token ?? "");
+  const { data: rec, isPending, isError, refetch } = useSharedRecording(linkToken);
+  const { hydrated, saved } = useSavedByToken(linkToken);
+
+  // The link is dead: a copy saved from it goes too.
+  useEffect(() => {
+    if (rec === null && linkToken) void dropDeadLink(linkToken);
+  }, [rec, linkToken]);
 
   let body: React.ReactNode;
   if (rec) {
-    body = <SharedDetail rec={rec} />;
+    body = <SharedDetail rec={rec} token={linkToken} />;
+  } else if (saved && rec === undefined) {
+    // Offline, or still asking: the copy on the phone plays meanwhile.
+    body = <SharedDetail rec={{ ...saved, audioUrl: null }} token={linkToken} offline={isError} />;
   } else if (isError) {
     body = (
       <ErrorState
@@ -36,7 +58,7 @@ export default function SharedRecordingScreen() {
         onRetry={() => void refetch()}
       />
     );
-  } else if (isPending && token) {
+  } else if ((isPending || !hydrated) && token) {
     body = (
       <View style={styles.loading}>
         <ActivityIndicator color={palette.quiet} />
@@ -62,13 +84,29 @@ export default function SharedRecordingScreen() {
   );
 }
 
-function SharedDetail({ rec }: { rec: SharedRecording }) {
+type SharedView = Omit<SharedRecording, "audioUrl"> & { audioUrl: string | null };
+
+function SharedDetail({ rec, token, offline }: { rec: SharedView; token: string; offline?: boolean }) {
   const router = useRouter();
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
+  const { saved } = useSavedRecording(rec.id);
+  const fileUri = saved ? savedFileUri(saved) : null;
   const meta = [recordedOn(rec.recordedAt), lengthLabel(rec.durationMs)].filter(Boolean).join(" · ");
   const host = rec.host;
   const hostName = host ? host.displayName?.trim() || `@${host.username}` : null;
+  const url = fileUri ?? rec.audioUrl;
+  const playItem: NowPlayingItem | null = url
+    ? {
+        id: rec.id,
+        title: recordingTitle(rec),
+        subtitle: hostName ? `Hosted by ${hostName}` : null,
+        url,
+        durationMs: rec.durationMs,
+        route: `/recording/${token}`,
+        bannerUrl: rec.bannerUrl ?? saved?.bannerUrl ?? null,
+      }
+    : null;
 
   return (
     <ScrollView
@@ -98,7 +136,29 @@ function SharedDetail({ rec }: { rec: SharedRecording }) {
         </Pressable>
       ) : null}
 
-      <RecordingPlayer url={rec.audioUrl} durationMs={rec.durationMs} />
+      <RecordingPlayer item={playItem} durationMs={rec.durationMs} />
+      {offline ? (
+        <Text style={[styles.note, { color: palette.quiet }]}>
+          You&apos;re offline. This is the copy saved on your phone.
+        </Text>
+      ) : null}
+
+      <View style={styles.save}>
+        <SaveToPhone
+          meta={{
+            id: rec.id,
+            kind: "shared",
+            token,
+            title: rec.title,
+            recordedAt: rec.recordedAt,
+            durationMs: rec.durationMs,
+            host: rec.host,
+            bannerUrl: rec.bannerUrl ?? null,
+          }}
+          audioUrl={rec.audioUrl}
+          canFetchAgain
+        />
+      </View>
     </ScrollView>
   );
 }
@@ -133,5 +193,7 @@ const styles = StyleSheet.create({
   },
   hostName: { fontFamily: fontFamilies.sansMedium, fontSize: 15, marginTop: 2 },
   handle: { fontFamily: fontFamilies.sansRegular, fontSize: 13 },
+  note: { fontFamily: fontFamilies.sansRegular, fontSize: 13, lineHeight: 19, marginTop: 12 },
+  save: { marginTop: 20 },
   pressed: { opacity: 0.7 },
 });

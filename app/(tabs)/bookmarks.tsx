@@ -17,6 +17,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { ArticleCard } from "@/components/ArticleCard";
 import { SectionRule } from "@/components/SectionRule";
 import { EmptyState } from "@/components/EmptyState";
+import { SavedRecordingsSection } from "@/components/recordings/SavedRecordingsSection";
 
 /**
  * Saved Stories / Reading List Screen (`app/bookmarks.tsx`).
@@ -108,6 +109,7 @@ export default function BookmarksScreen() {
             ) : null}
           </View>
         }
+        ListFooterComponent={<SavedRecordingsSection />}
         ListEmptyComponent={
           hydrated ? (
             <EmptyState

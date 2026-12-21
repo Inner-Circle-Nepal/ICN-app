@@ -14,12 +14,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const rooms: { slug: string; phase: string; connect: ReturnType<typeof vi.fn>; leave: ReturnType<typeof vi.fn>; unmounted: boolean }[] = [];
-  return { rooms, bgStart: vi.fn(), bgStop: vi.fn() };
+  const tray: { fn: ((a: "mute" | "unmute" | "leave") => void) | null } = { fn: null };
+  const details: { data: unknown } = { data: undefined };
+  return { rooms, bgStart: vi.fn(), bgStop: vi.fn(), tray, details, routerBack: vi.fn() };
 });
 
 vi.mock("@/lib/livekit/backgroundAudio", () => ({
   startBackgroundAudio: h.bgStart,
   stopBackgroundAudio: h.bgStop,
+  onTrayAction: (fn: (a: "mute" | "unmute" | "leave") => void) => {
+    h.tray.fn = fn;
+    return () => {
+      if (h.tray.fn === fn) h.tray.fn = null;
+    };
+  },
+  trayLine: ({ speaking, hostName }: { speaking: boolean; hostName: string | null }) =>
+    `${speaking ? "On stage" : "Listening live"}${hostName ? ` · ${hostName}` : ""}`,
+}));
+
+// The room's details (banner, host) come from the room screen's query cache.
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: h.details.data }) }));
+vi.mock("@/lib/api/chautari", () => ({ getRoomDetails: vi.fn() }));
+vi.mock("expo-router", () => ({
+  usePathname: () => "/chautari/a",
+  router: { canGoBack: () => true, back: h.routerBack, replace: vi.fn() },
 }));
 
 vi.mock("@clerk/expo", () => ({
@@ -49,6 +67,9 @@ vi.mock("@/features/chautari/useChautariRoom", async () => {
           phase: "idle",
           connect: vi.fn(() => setPhase("connected")),
           leave: vi.fn(() => setPhase("left")),
+          toggleMic: vi.fn(),
+          micEnabled: false,
+          canPublish: false,
           unmounted: false,
         };
         h.rooms.push(r);
@@ -78,6 +99,7 @@ beforeEach(async () => {
   h.rooms.length = 0;
   h.bgStart.mockClear();
   h.bgStop.mockClear();
+  h.details.data = undefined;
   container = document.createElement("div");
   root = createRoot(container);
   await act(async () => {
@@ -142,9 +164,28 @@ describe("ActiveRoomProvider", () => {
 
   it("keeps audio alive in the background while in the room, and stops it on leave", async () => {
     await enter("a");
-    expect(h.bgStart).toHaveBeenCalledWith("Room", undefined);
+    expect(h.bgStart).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Room", line: "Listening live", bannerUrl: null }),
+    );
     h.bgStop.mockClear();
     await act(async () => api.leave());
     expect(h.bgStop).toHaveBeenCalled();
+  });
+
+  it("shows the room's banner and host in the tray when the details are known", async () => {
+    h.details.data = { room: { bannerUrl: "https://media.test/b.jpg", host: { name: "Sita" } }, canStart: false };
+    await enter("a");
+    expect(h.bgStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bannerUrl: "https://media.test/b.jpg", line: "Listening live · Sita" }),
+    );
+  });
+
+  it("the tray's Leave leaves quietly, like leave()", async () => {
+    await enter("a");
+    await act(async () => h.tray.fn?.("leave"));
+    expect(h.rooms[0].leave).toHaveBeenCalledTimes(1);
+    expect(api.active).toBeNull();
+    // The room's screen was open: it closes, as with the in-app Leave.
+    expect(h.routerBack).toHaveBeenCalled();
   });
 });
