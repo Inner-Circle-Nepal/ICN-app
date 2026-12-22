@@ -119,8 +119,8 @@ const OUR_PROJECT_HOSTS = ["ahtorfmlyxpknjndeoqo.supabase.co", "upetbmqcgkqiwaiv
 /**
  * A storage address of one of our projects, as the same file on the media
  * host; `null` for anything else. Bookmarks saved by older versions keep the
- * Sydney address they were saved with, and Sydney is being shut down: read
- * through the media host, they keep their pictures.
+ * Sydney address they were saved with, and Sydney is gone (deleted in
+ * 2026-12): read through the media host, they keep their pictures.
  */
 function onMediaHost(parsed: URL): URL | null {
   if (!OUR_PROJECT_HOSTS.includes(parsed.host.toLowerCase())) return null;
