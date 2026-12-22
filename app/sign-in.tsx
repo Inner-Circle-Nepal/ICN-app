@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { Redirect, useRouter } from "expo-router";
 import { useAuth, useClerk } from "@clerk/expo";
-import { useSignIn, useSignUp } from "@clerk/expo/legacy";
+import type { SignInResource, SignUpResource } from "@clerk/expo/types";
 import Svg, { Path } from "react-native-svg";
 import * as Crypto from "expo-crypto";
 
@@ -25,6 +25,16 @@ import { getMyProfile } from "@/lib/api/readerProfile";
 import { myProfileKey } from "@/features/profile/useMyProfile";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { isClerkUnreachable } from "@/lib/auth/offline";
+import { useToast } from "@/components/Toast";
+import {
+  RESEND_WAIT_S,
+  resumeCodeStage,
+  signInStep,
+  signUpStep,
+  type CodeStep,
+  type SignInSnapshot,
+  type SignUpSnapshot,
+} from "@/lib/auth/codeSignIn";
 
 /**
  * Reader sign-in, for Chautari.
@@ -69,19 +79,38 @@ function SignInUnavailable() {
 function SignInScreenActive() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { isSignedIn, getToken } = useAuth();
+  const { isSignedIn, getToken, isLoaded } = useAuth();
   const clerk = useClerk();
-  const { signIn, setActive: setSignInActive, isLoaded: signInLoaded } = useSignIn();
-  const { signUp, setActive: setSignUpActive, isLoaded: signUpLoaded } = useSignUp();
+  const toast = useToast();
   const queryClient = useQueryClient();
 
-  const [email, setEmail] = useState("");
+  /*
+   * Clerk keeps a code sign-in or sign-up on this phone across restarts.
+   * Android may close the app while the reader is in their email app: open
+   * on the code again rather than send a second one, which would make the
+   * code they are holding useless.
+   */
+  const [resumed] = useState(() =>
+    clerk.client ? resumeCodeStage(signUpSnapshot(clerk.client.signUp), signInSnapshot(clerk.client.signIn)) : null,
+  );
+  const [email, setEmail] = useState(resumed?.email ?? "");
   const [code, setCode] = useState("");
-  const [stage, setStage] = useState<"email" | "code">("email");
+  const [stage, setStage] = useState<"email" | "code">(resumed ? "code" : "email");
   /* Clerk needs to know whether to complete a sign-in or a sign-up. */
-  const [isNewAccount, setIsNewAccount] = useState(false);
+  const [isNewAccount, setIsNewAccount] = useState(resumed?.isNewAccount ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* The error is one a new code fixes: it offers to send one. */
+  const [needsNewCode, setNeedsNewCode] = useState(false);
+  /* Seconds until "Send a new code" can be pressed again. */
+  const [resendIn, setResendIn] = useState(0);
+  /* The sign-in or sign-up the code belongs to, as Clerk returned it. */
+  const pending = useRef<SignInResource | SignUpResource | null>(null);
+  /*
+   * Set when a check failed. Clerk may have accepted the code even so (the
+   * answer was lost), so the next try asks Clerk where things stand first.
+   */
+  const askFirst = useRef(false);
   /*
    * Set once a code is accepted: from here on Clerk says "signed in" while we
    * still ask the server about the profile, and the screen keeps its spinner
@@ -89,7 +118,13 @@ function SignInScreenActive() {
    */
   const [finishing, setFinishing] = useState(false);
 
-  const ready = signInLoaded && signUpLoaded;
+  const ready = isLoaded;
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   const back = () => {
     if (router.canGoBack()) router.back();
@@ -137,13 +172,13 @@ function SignInScreenActive() {
    * Goes through `clerk.client` rather than the hook's `signIn`, because
    * signing out replaces the client and the hook's copy would be the old one.
    */
-  const startSignIn = async (address: string) => {
+  const startSignIn = async (address: string): Promise<SignInResource> => {
     try {
-      await clerk.client!.signIn.create({ identifier: address, strategy: "email_code" });
+      return await clerk.client!.signIn.create({ identifier: address, strategy: "email_code" });
     } catch (e) {
       if (!isSessionExists(e)) throw e;
       await clerk.signOut();
-      await clerk.client!.signIn.create({ identifier: address, strategy: "email_code" });
+      return await clerk.client!.signIn.create({ identifier: address, strategy: "email_code" });
     }
   };
 
@@ -153,37 +188,117 @@ function SignInScreenActive() {
    * Only that failure: any other (too many codes asked for, the network, a
    * sign-in already under way) is shown as it is. Falling through to sign-up
    * on those told existing readers their own address was "taken".
+   *
+   * Every send starts a new attempt, and Clerk's newest code is the only one
+   * that works. Returns whether a code went out.
    */
-  const sendCode = async () => {
+  const sendCode = async (): Promise<boolean> => {
     const address = email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
       setError("Enter a valid email address.");
-      return;
+      return false;
     }
     setBusy(true);
     setError(null);
+    setNeedsNewCode(false);
+
+    const sent = (attempt: SignInResource | SignUpResource, newAccount: boolean) => {
+      pending.current = attempt;
+      askFirst.current = false;
+      setIsNewAccount(newAccount);
+      setCode("");
+      setResendIn(RESEND_WAIT_S);
+      setStage("code");
+      return true;
+    };
 
     try {
-      await startSignIn(address);
-      setIsNewAccount(false);
-      setStage("code");
+      return sent(await startSignIn(address), false);
     } catch (signInError) {
       if (!isUnknownAddress(signInError)) {
         setError(readableClerkError(signInError, "We could not send a code to that address."));
-        return;
+        return false;
       }
       try {
-        const signUpNow = clerk.client!.signUp;
-        await signUpNow.create({ emailAddress: address });
+        const signUpNow = await clerk.client!.signUp.create({ emailAddress: address });
         await signUpNow.prepareEmailAddressVerification({ strategy: "email_code" });
-        setIsNewAccount(true);
-        setStage("code");
+        return sent(signUpNow, true);
       } catch (e) {
         setError(readableClerkError(e, "We could not send a code to that address."));
+        return false;
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  const resendCode = async () => {
+    if (await sendCode()) {
+      toast.show({ message: "New code sent. Use the newest email.", icon: "check" });
+    }
+  };
+
+  /**
+   * Ask Clerk again where an attempt stands. `null` when Clerk no longer has
+   * it (expired, finished elsewhere): only a new code helps then. A failed
+   * connection is thrown, to be shown as one.
+   */
+  async function reloaded<T extends SignInResource | SignUpResource>(attempt: T): Promise<T | null> {
+    try {
+      return (await attempt.reload()) as T;
+    } catch (e) {
+      if (isClerkUnreachable(e)) throw e;
+      return null;
+    }
+  }
+
+  /**
+   * Send the code, unless Clerk says it was already dealt with. When Clerk
+   * refuses it, ask where things stand before calling it wrong: an accepted
+   * code whose answer was lost, or one tried too often, is not a typo.
+   */
+  async function attemptCode<T extends SignInResource | SignUpResource>(
+    attempt: T,
+    run: () => Promise<T>,
+    stepOf: (a: T) => CodeStep,
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (e) {
+      if (isClerkUnreachable(e)) throw e;
+      const fresh = await reloaded(attempt).catch(() => null);
+      if (!fresh || stepOf(fresh).kind === "check_code") throw e;
+      return fresh;
+    }
+  }
+
+  /** Carry a new account on from wherever it stands. */
+  const checkSignUpCode = async (entered: string): Promise<CodeStep> => {
+    let attempt: SignUpResource | null = (pending.current as SignUpResource | null) ?? clerk.client!.signUp;
+    if (askFirst.current) attempt = await reloaded(attempt);
+    if (!attempt) return { kind: "new_code" };
+    const stepOf = (a: SignUpResource) => signUpStep(signUpSnapshot(a));
+    if (stepOf(attempt).kind === "check_code") {
+      const a = attempt;
+      attempt = await attemptCode(a, () => a.attemptEmailAddressVerification({ code: entered }), stepOf);
+    }
+    if (stepOf(attempt).kind === "finish_account") {
+      attempt = await completeSignUpRequirements(attempt, attempt.emailAddress ?? email);
+    }
+    return stepOf(attempt);
+  };
+
+  /** Carry an existing reader's sign-in on from wherever it stands. */
+  const checkSignInCode = async (entered: string): Promise<CodeStep> => {
+    let attempt: SignInResource | null = (pending.current as SignInResource | null) ?? clerk.client!.signIn;
+    if (askFirst.current) attempt = await reloaded(attempt);
+    if (!attempt) return { kind: "new_code" };
+    const stepOf = (a: SignInResource) => signInStep(signInSnapshot(a));
+    if (stepOf(attempt).kind === "check_code") {
+      const a = attempt;
+      attempt = await attemptCode(a, () => a.attemptFirstFactor({ strategy: "email_code", code: entered }), stepOf);
+    }
+    return stepOf(attempt);
   };
 
   const verify = async () => {
@@ -194,34 +309,39 @@ function SignInScreenActive() {
     }
     setBusy(true);
     setError(null);
+    setNeedsNewCode(false);
 
     try {
-      if (isNewAccount) {
-        let result = await signUp!.attemptEmailAddressVerification({ code: entered });
-        if (result.status === "missing_requirements") {
-          result = await completeSignUpRequirements(signUp!, email);
-        }
-        if (result.status === "complete") {
+      const step = isNewAccount ? await checkSignUpCode(entered) : await checkSignInCode(entered);
+      // From here Clerk has answered: no need to ask it again before the next try.
+      askFirst.current = false;
+      switch (step.kind) {
+        case "activate":
           setFinishing(true);
-          await setSignUpActive!({ session: result.createdSessionId });
+          await clerk.setActive({ session: step.sessionId });
           await afterSignIn();
           return;
-        }
-        setError(
-          "Your email is verified, but the account could not be finished here. Please create it at icn.news, then sign in with this address.",
-        );
-        return;
-      } else {
-        const result = await signIn!.attemptFirstFactor({ strategy: "email_code", code: entered });
-        if (result.status === "complete") {
-          setFinishing(true);
-          await setSignInActive!({ session: result.createdSessionId });
-          await afterSignIn();
+        case "new_code":
+          setNeedsNewCode(true);
+          setError("This code can no longer be used. Send yourself a new one.");
           return;
-        }
+        case "finish_account":
+          setError(
+            "Your email is verified, but the account could not be finished here. Please create it at icn.news, then sign in with this address.",
+          );
+          return;
+        case "stuck":
+          setError(
+            "Your account needs a step this app can't do yet. Please sign in at icn.news, or write to newsroom@icn.news.",
+          );
+          return;
+        case "check_code":
+          setError("That code did not work. Please try again.");
+          return;
       }
-      setError("That code did not work. Please try again.");
     } catch (e) {
+      askFirst.current = true;
+      setFinishing(false);
       setError(readableClerkError(e, "That code did not work."));
     } finally {
       setBusy(false);
@@ -300,7 +420,12 @@ function SignInScreenActive() {
           />
         )}
 
-        {error ? <ErrorMessage message={error} /> : null}
+        {error ? (
+          <ErrorMessage
+            message={error}
+            action={needsNewCode && resendIn <= 0 ? { label: "Send a new code", onPress: () => void resendCode() } : undefined}
+          />
+        ) : null}
 
         <Pressable
           onPress={() => void (stage === "email" ? sendCode() : verify())}
@@ -323,16 +448,32 @@ function SignInScreenActive() {
         </Pressable>
 
         {stage === "code" ? (
-          <Pressable
-            onPress={() => {
-              setStage("email");
-              setCode("");
-              setError(null);
-            }}
-            style={styles.linkBtn}
-          >
-            <Text style={[styles.link, { color: palette.quiet }]}>Use a different address</Text>
-          </Pressable>
+          <>
+            <Pressable
+              onPress={() => void resendCode()}
+              disabled={busy || resendIn > 0}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy || resendIn > 0 }}
+              style={styles.linkBtn}
+            >
+              <Text style={[styles.link, { color: palette.quiet }, resendIn > 0 && styles.linkResting]}>
+                {resendIn > 0 ? `Send a new code in ${resendIn}s` : "Send a new code"}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setStage("email");
+                setCode("");
+                setError(null);
+                setNeedsNewCode(false);
+                pending.current = null;
+                askFirst.current = false;
+              }}
+              style={styles.linkBtn}
+            >
+              <Text style={[styles.link, { color: palette.quiet }]}>Use a different address</Text>
+            </Pressable>
+          </>
         ) : null}
 
         <Text style={[styles.legal, { color: palette.quiet }]}>
@@ -359,7 +500,26 @@ function SignInScreenActive() {
   );
 }
 
-type SignUp = NonNullable<ReturnType<typeof useSignUp>["signUp"]>;
+function signUpSnapshot(s: SignUpResource): SignUpSnapshot {
+  return {
+    id: s.id ?? null,
+    status: s.status,
+    emailAddress: s.emailAddress,
+    emailStatus: s.verifications?.emailAddress?.status ?? null,
+    createdSessionId: s.createdSessionId,
+  };
+}
+
+function signInSnapshot(s: SignInResource): SignInSnapshot {
+  return {
+    id: s.id ?? null,
+    status: s.status,
+    identifier: s.identifier,
+    firstFactorStrategy: s.firstFactorVerification?.strategy ?? null,
+    firstFactorStatus: s.firstFactorVerification?.status ?? null,
+    createdSessionId: s.createdSessionId,
+  };
+}
 
 /**
  * Fill in what the shared Clerk instance demands beyond a verified email.
@@ -372,7 +532,7 @@ type SignUp = NonNullable<ReturnType<typeof useSignUp>["signUp"]>;
  * long, random and never shown — they keep signing in by email code, and
  * can set one of their own through icn.news if they ever want it.
  */
-async function completeSignUpRequirements(signUp: SignUp, email: string) {
+async function completeSignUpRequirements(signUp: SignUpResource, email: string) {
   const missing = new Set(signUp.missingFields);
   const base =
     email
@@ -491,5 +651,6 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   legal: { fontFamily: fontFamilies.sansRegular, fontSize: 11.5, lineHeight: 17, marginTop: 28 },
+  linkResting: { textDecorationLine: "none", opacity: 0.7 },
   pressed: { opacity: 0.8 },
 });

@@ -95,6 +95,23 @@ export const audioSession = {
     const lk = liveKitNative();
     if (!lk) return;
     try {
+      /*
+       * Android plays a room as media, not as a phone call (the user,
+       * 2026-12-22): Android's screen recorder captures only media and game
+       * sound, so a room in call mode recorded as silence. Media also follows
+       * the media volume and Bluetooth speakers' media route. The playback
+       * side of this is fixed when the app starts, by the LiveKit plugin's
+       * `audioType: "media"` in app.json; this sets the matching audio mode
+       * and focus. Must come before `startAudioSession` and the connect.
+       * iOS ignores the `android` part.
+       */
+      await lk.AudioSession.configureAudio({
+        android: { audioTypeOptions: lk.AndroidAudioTypePresets.media },
+      });
+    } catch {
+      /* Keep LiveKit's defaults rather than refuse to join. */
+    }
+    try {
       await lk.AudioSession.startAudioSession();
     } catch {
       /* The OS refused or it was already active. */
