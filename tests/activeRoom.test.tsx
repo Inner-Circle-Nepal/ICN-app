@@ -55,6 +55,8 @@ vi.mock("@/features/profile/useMyProfile", () => ({
 }));
 vi.mock("@/constants/config", () => ({ isClerkConfigured: true }));
 vi.mock("@/lib/livekit/platform", () => ({ isLiveKitAvailable: () => true }));
+// Reaches react-native (AppState, notifications); its rules are tested in chautariRoomAlerts.test.ts.
+vi.mock("@/features/chautari/useRoomAlerts", () => ({ useRoomAlerts: () => undefined }));
 
 vi.mock("@/features/chautari/useChautariRoom", async () => {
   const R = await import("react");

@@ -22,6 +22,7 @@ import {
 } from "@/lib/livekit/backgroundAudio";
 import { isLiveKitAvailable } from "@/lib/livekit/platform";
 import { useChautariRoom, type ChautariRoomState } from "./useChautariRoom";
+import { useRoomAlerts } from "./useRoomAlerts";
 
 /**
  * The Chautari room the reader is in, kept for the whole app.
@@ -233,6 +234,8 @@ function RoomRunner({
   }, [inRoom, title, speaking, micOn, hostName, bannerUrl]);
   useEffect(() => () => stopBackgroundAudio(), []);
 
+  // Raised hands (for the host and moderators) and @mentions of the reader.
+  useRoomAlerts({ slug, title, room, myIdentity: userId, myUsername: profile?.username });
 
   return null;
 }

@@ -390,13 +390,14 @@ export default function RootLayout() {
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <ThemeProvider>
         <BookmarksProvider>
-          <ActiveRoomProvider>
-            <PushNudgeProvider>
-              <ToastProvider>
+          {/* Above the room provider: the room's alerts show toasts. */}
+          <ToastProvider>
+            <ActiveRoomProvider>
+              <PushNudgeProvider>
                 <AppShell />
-              </ToastProvider>
-            </PushNudgeProvider>
-          </ActiveRoomProvider>
+              </PushNudgeProvider>
+            </ActiveRoomProvider>
+          </ToastProvider>
         </BookmarksProvider>
       </ThemeProvider>
     </PersistQueryClientProvider>

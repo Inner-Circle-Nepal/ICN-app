@@ -87,6 +87,7 @@ import { useRoomGifts } from "@/features/chautari/useRoomGifts";
 import { useWallet } from "@/features/wallet/useWallet";
 import { ChatSheet, ChatStrip } from "@/components/chautari/RoomChat";
 import { useRoomChat } from "@/features/chautari/useRoomChat";
+import { setChatInView } from "@/features/chautari/roomAlerts";
 import { useRoomEffects } from "@/features/chautari/useRoomEffects";
 import { useRoomReactions } from "@/features/chautari/useRoomReactions";
 import { ReactionLayer } from "@/components/chautari/ReactionLayer";
@@ -634,11 +635,15 @@ function ChautariRoomScreenActive() {
   const openChat = () => {
     chat.setOpen(true);
     setChatOpen(true);
+    setChatInView(slug);
   };
   const closeChat = () => {
     chat.setOpen(false);
     setChatOpen(false);
+    setChatInView(null);
   };
+  // No mention toasts for a chat the reader is reading (`useRoomAlerts`).
+  useEffect(() => () => setChatInView(null), []);
   const chatRole = isHost ? "host" : isModerator ? "moderator" : room.canPublish ? "speaker" : "listener";
   const canChat = Boolean(isSignedIn) && room.phase === "connected";
 
