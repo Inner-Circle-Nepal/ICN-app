@@ -26,6 +26,7 @@ import {
 } from "@/features/chautari/chat";
 import { giftArt } from "@/features/chautari/gifts";
 import type { RoomChat } from "@/features/chautari/useRoomChat";
+import { mentionParts } from "@/features/chautari/roomAlerts";
 import {
   insertMention,
   mentionCandidates,
@@ -158,6 +159,7 @@ export function ChatSheet({
   onBlock,
   onReport,
   people = [],
+  myUsername = null,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -173,6 +175,8 @@ export function ChatSheet({
   onReport: (message: ChatMessage, reason: ReportReasonId, details: string) => void;
   /** Who's in the room, offered when the reader types `@` (mentionPicker.ts). */
   people?: readonly PickerMember[];
+  /** The reader's @username: their own mentions are highlighted, for them only. */
+  myUsername?: string | null;
 }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
@@ -358,7 +362,17 @@ export function ChatSheet({
                         </Text>
                         <RoleTag role={item.role} palette={palette} />
                       </View>
-                      <Text style={[styles.text, { color: palette.ink }]}>{item.text}</Text>
+                      <Text style={[styles.text, { color: palette.ink }]}>
+                        {mentionParts(item.text, myUsername).map((part, i) =>
+                          part.me ? (
+                            <Text key={i} style={[styles.mentionMe, { color: palette.red }]}>
+                              {part.text}
+                            </Text>
+                          ) : (
+                            part.text
+                          ),
+                        )}
+                      </Text>
                     </View>
                   </Pressable>
                 )}
@@ -574,6 +588,7 @@ const styles = StyleSheet.create({
   giftName: { fontFamily: fontFamilies.sansMedium },
 
   error: { paddingHorizontal: spacing.gutter, paddingBottom: spacing.xs },
+  mentionMe: { fontFamily: fontFamilies.sansMedium },
   picker: {
     paddingHorizontal: spacing.gutter,
     paddingVertical: spacing.xs,

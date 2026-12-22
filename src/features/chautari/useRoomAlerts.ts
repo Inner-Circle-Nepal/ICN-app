@@ -13,8 +13,8 @@ import {
   mentionBody,
   raisedHands,
   runsRoom,
-  setHandAlerts,
 } from "./roomAlerts";
+import { loadHandAlerts } from "./handAlertsSetting";
 import type { ChautariRoomState } from "./useChautariRoom";
 
 /**
@@ -57,8 +57,8 @@ export function useRoomAlerts({
     };
   }, [handsId, mentionId]);
 
-  // The bell starts off each time the room is joined.
-  useEffect(() => () => setHandAlerts(slug, false), [slug]);
+  // The bell is remembered on the phone: read it once, the first time a room runs.
+  useEffect(() => loadHandAlerts(), []);
 
   // Read by the packet listener below; kept current after each render.
   const titleRef = useRef(title);
@@ -95,7 +95,7 @@ export function useRoomAlerts({
     const now = raisedHands(members);
     const before = known.current;
     known.current = now;
-    if (!before || !runs || !handAlertsOn(slug) || appState.current === "active") return;
+    if (!before || !runs || !handAlertsOn() || appState.current === "active") return;
     const fresh = handsRaisedSince(before, members);
     const newest = fresh[fresh.length - 1];
     if (!newest) return;
@@ -105,7 +105,7 @@ export function useRoomAlerts({
       body: handAlertBody(newest.name, now.size),
       path,
     });
-  }, [members, runs, phase, slug, handsId, path]);
+  }, [members, runs, phase, handsId, path]);
 
   // Mentions: only live messages, never the history loaded on joining.
   const { onChatPacket } = room;

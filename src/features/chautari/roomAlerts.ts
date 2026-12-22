@@ -4,7 +4,8 @@
  * - **Raised hands** go to the host and moderators who turned on the bell in
  *   the room's top bar, as a notification while the app is in the
  *   background (opt-in, the user: hosts won't want all the sounds). In the
- *   app the room already shows them. The bell starts off in every room.
+ *   app the room already shows them. The bell is remembered on the phone for
+ *   every room the reader runs (the user, 2026-12-22; `handAlertsSetting.ts`).
  * - **@mentions** in the chat go to the person named: a notification in the
  *   background, a toast in the app, nothing while that room's chat is open.
  *
@@ -75,6 +76,36 @@ export function mentions(text: string, username: string | null | undefined): boo
 }
 
 /**
+ * A message cut around the reader's own `@username`, so it can be shown in a
+ * highlight (the user, 2026-12-22: only for the person tagged; everyone else
+ * sees the message plain). Same whole-handle rule as `mentions`; the text is
+ * kept exactly as written.
+ */
+export function mentionParts(
+  text: string,
+  username: string | null | undefined,
+): { text: string; me: boolean }[] {
+  if (!username || !mentions(text, username)) return [{ text, me: false }];
+  const lower = text.toLowerCase();
+  const handle = `@${username.toLowerCase()}`;
+  const parts: { text: string; me: boolean }[] = [];
+  let from = 0;
+  let at = lower.indexOf(handle);
+  while (at !== -1) {
+    const before = at === 0 ? "" : lower[at - 1];
+    const after = lower[at + handle.length] ?? "";
+    if (!USERNAME_CHAR.test(before) && !USERNAME_CHAR.test(after)) {
+      if (at > from) parts.push({ text: text.slice(from, at), me: false });
+      parts.push({ text: text.slice(at, at + handle.length), me: true });
+      from = at + handle.length;
+    }
+    at = lower.indexOf(handle, at + 1);
+  }
+  if (from < text.length) parts.push({ text: text.slice(from), me: false });
+  return parts;
+}
+
+/**
  * A live chat message that should alert the reader: it names them, isn't
  * their own, isn't a gift card, and isn't from someone they blocked.
  */
@@ -110,23 +141,22 @@ export function isChatInView(slug: string): boolean {
 }
 
 /*
- * The bell: whether this reader wants raised-hand notifications in a room.
- * Kept in memory only, so it starts off each time a room is joined. A tiny
- * store, because the room screen shows it and `useRoomAlerts` (which
- * outlives the screen) reads it.
+ * The bell: whether this reader wants raised-hand notifications, in every
+ * room they run. A tiny store, because the room screen shows it and
+ * `useRoomAlerts` (which outlives the screen) reads it; saved on the phone
+ * by `handAlertsSetting.ts`.
  */
-let handAlertsRoom: string | null = null;
+let handAlerts = false;
 const handAlertListeners = new Set<() => void>();
 
-export function setHandAlerts(slug: string, on: boolean): void {
-  const next = on ? slug : handAlertsRoom === slug ? null : handAlertsRoom;
-  if (next === handAlertsRoom) return;
-  handAlertsRoom = next;
+export function setHandAlerts(on: boolean): void {
+  if (on === handAlerts) return;
+  handAlerts = on;
   handAlertListeners.forEach((l) => l());
 }
 
-export function handAlertsOn(slug: string): boolean {
-  return handAlertsRoom === slug;
+export function handAlertsOn(): boolean {
+  return handAlerts;
 }
 
 export function onHandAlertsChange(listener: () => void): () => void {

@@ -10,6 +10,7 @@ import {
   isChatInView,
   isMentionOf,
   mentionBody,
+  mentionParts,
   mentions,
   raisedHands,
   runsRoom,
@@ -116,6 +117,24 @@ describe("which messages alert", () => {
   });
 });
 
+describe("highlighting your own @username", () => {
+  it("cuts the message around your handle, as written", () => {
+    expect(mentionParts("hi @Ram, and @ram again", "ram")).toEqual([
+      { text: "hi ", me: false },
+      { text: "@Ram", me: true },
+      { text: ", and ", me: false },
+      { text: "@ram", me: true },
+      { text: " again", me: false },
+    ]);
+  });
+
+  it("leaves other handles and messages plain", () => {
+    expect(mentionParts("hi @ramesh", "ram")).toEqual([{ text: "hi @ramesh", me: false }]);
+    expect(mentionParts("hi @sita", "ram")).toEqual([{ text: "hi @sita", me: false }]);
+    expect(mentionParts("@ram", null)).toEqual([{ text: "@ram", me: false }]);
+  });
+});
+
 describe("the chat in view", () => {
   it("is the room whose chat is open", () => {
     setChatInView("tea-talk");
@@ -127,25 +146,23 @@ describe("the chat in view", () => {
 });
 
 describe("the hands bell", () => {
-  it("starts off, and is on only for the room it was turned on in", () => {
-    expect(handAlertsOn("tea-talk")).toBe(false);
-    setHandAlerts("tea-talk", true);
-    expect(handAlertsOn("tea-talk")).toBe(true);
-    expect(handAlertsOn("other")).toBe(false);
-    setHandAlerts("tea-talk", false);
-    expect(handAlertsOn("tea-talk")).toBe(false);
+  it("starts off, and stays as set for every room", () => {
+    expect(handAlertsOn()).toBe(false);
+    setHandAlerts(true);
+    expect(handAlertsOn()).toBe(true);
+    setHandAlerts(false);
+    expect(handAlertsOn()).toBe(false);
   });
 
   it("tells listeners about real changes only", () => {
     let calls = 0;
     const stop = onHandAlertsChange(() => calls++);
-    setHandAlerts("a", true);
-    setHandAlerts("a", true);
-    setHandAlerts("b", false); // not on for b: nothing changes
-    setHandAlerts("a", false);
+    setHandAlerts(true);
+    setHandAlerts(true);
+    setHandAlerts(false);
     stop();
-    setHandAlerts("a", true);
+    setHandAlerts(true);
     expect(calls).toBe(2);
-    setHandAlerts("a", false);
+    setHandAlerts(false);
   });
 });

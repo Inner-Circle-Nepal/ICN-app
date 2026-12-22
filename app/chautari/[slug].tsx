@@ -87,7 +87,8 @@ import { useRoomGifts } from "@/features/chautari/useRoomGifts";
 import { useWallet } from "@/features/wallet/useWallet";
 import { ChatSheet, ChatStrip } from "@/components/chautari/RoomChat";
 import { useRoomChat } from "@/features/chautari/useRoomChat";
-import { handAlertsOn, onHandAlertsChange, setChatInView, setHandAlerts } from "@/features/chautari/roomAlerts";
+import { handAlertsOn, onHandAlertsChange, setChatInView } from "@/features/chautari/roomAlerts";
+import { saveHandAlerts } from "@/features/chautari/handAlertsSetting";
 import { allowRoomAlerts } from "@/lib/notifications/local";
 import { useRoomEffects } from "@/features/chautari/useRoomEffects";
 import { useRoomReactions } from "@/features/chautari/useRoomReactions";
@@ -818,27 +819,24 @@ function ChautariRoomScreenActive() {
   /*
    * The bell: raised-hand notifications while the app is in the background,
    * for the host and moderators who want them (off by default, the user:
-   * hosts won't want all the sounds). Turning it on is when the phone asks
-   * for notifications, if it hasn't. Read by `useRoomAlerts`.
+   * hosts won't want all the sounds). Remembered on the phone for every room
+   * the reader runs. Turning it on is when the phone asks for notifications,
+   * if it hasn't. Read by `useRoomAlerts`.
    */
-  const handBell = useSyncExternalStore(
-    onHandAlertsChange,
-    () => handAlertsOn(slug),
-    () => handAlertsOn(slug),
-  );
+  const handBell = useSyncExternalStore(onHandAlertsChange, handAlertsOn, handAlertsOn);
   const toggleHandBell = useCallback(async () => {
-    if (handAlertsOn(slug)) {
-      setHandAlerts(slug, false);
-      toast.show({ icon: "bell", message: "Raised-hand notifications off." });
+    if (handAlertsOn()) {
+      saveHandAlerts(false);
+      toast.show({ icon: "bell", message: "Raised-hand notifications off, in all your rooms." });
       return;
     }
     if (!(await allowRoomAlerts())) {
       toast.show({ icon: "info", message: "Notifications are off for this app. Turn them on in your phone's Settings." });
       return;
     }
-    setHandAlerts(slug, true);
-    toast.show({ icon: "bell", message: "You'll be notified when a hand goes up while you're away." });
-  }, [slug, toast]);
+    saveHandAlerts(true);
+    toast.show({ icon: "bell", message: "You'll be notified when a hand goes up while you're away, in all your rooms." });
+  }, [toast]);
   const bell =
     canModerate && room.phase === "connected"
       ? { on: handBell, onToggle: () => void toggleHandBell() }
@@ -875,7 +873,7 @@ function ChautariRoomScreenActive() {
       {
         id: "bell",
         title: "Hand alerts",
-        text: "Get a notification when someone raises a hand while you're out of the app.",
+        text: "Get a notification when someone raises a hand while you're out of the app. Stays as you set it for your next rooms.",
       },
       {
         id: "lock",
@@ -1413,6 +1411,7 @@ function ChautariRoomScreenActive() {
         myRole={room.role ? chatRole : null}
         canWrite={canChat}
         people={room.members}
+        myUsername={profile?.username ?? null}
         onBlock={(message) =>
           toggleBlock({
             identity: message.authorId,
