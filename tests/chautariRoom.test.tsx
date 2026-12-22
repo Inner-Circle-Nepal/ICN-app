@@ -331,6 +331,32 @@ describe("a recording starting while you're in the room", () => {
     await unmount();
   });
 
+  it("closes a mic that was still opening when the recording started", async () => {
+    const { room, me } = await joinOnStage({}, false);
+    let opened = () => {};
+    const setMic = vi.fn((on: boolean) => {
+      if (!on) {
+        me.isMicrophoneEnabled = false;
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        opened = () => {
+          me.isMicrophoneEnabled = true;
+          resolve();
+        };
+      });
+    });
+    me.setMicrophoneEnabled = setMic;
+    await act(async () => state().toggleMic());
+    await tell(room, true);
+    await act(async () => opened());
+
+    expect(setMic).toHaveBeenLastCalledWith(false);
+    expect(me.isMicrophoneEnabled).toBe(false);
+    expect(state().micEnabled).toBe(false);
+    await unmount();
+  });
+
   it("just listening leaves the stage", async () => {
     const { room, setMic } = await joinOnStage();
     await tell(room, true);
@@ -1216,6 +1242,127 @@ describe("the microphone", () => {
 
     expect(state().micError).toBeNull();
     expect(state().micBlocked).toBe(false);
+    await unmount();
+  });
+
+  /** The server muting them, as LiveKit reports it on their own phone. */
+  const mutedByHost = (room: InstanceType<typeof FakeRoom>) =>
+    act(async () => {
+      room.localParticipant.isMicrophoneEnabled = false;
+      room.emit("trackMuted", {}, room.localParticipant);
+    });
+
+  /** A microphone that takes a while to open: each call waits for `finish`. */
+  function slowMic(room: InstanceType<typeof FakeRoom>) {
+    const waiting: (() => void)[] = [];
+    const setMic = vi.fn(
+      (on: boolean) =>
+        new Promise<void>((resolve) => {
+          waiting.push(() => {
+            room.localParticipant.isMicrophoneEnabled = on;
+            resolve();
+          });
+        }),
+    );
+    room.localParticipant.setMicrophoneEnabled = setMic;
+    return { setMic, finish: () => act(async () => waiting.shift()?.()) };
+  }
+
+  it("shows muted when the host mutes them, and the next tap unmutes", async () => {
+    const room = await asSpeaker();
+    const setMic = vi.fn(async (on: boolean) => {
+      room.localParticipant.isMicrophoneEnabled = on;
+    });
+    room.localParticipant.setMicrophoneEnabled = setMic;
+    await act(async () => state().toggleMic());
+    expect(state().micEnabled).toBe(true);
+
+    await mutedByHost(room);
+    expect(state().micEnabled).toBe(false);
+
+    await act(async () => state().toggleMic());
+    expect(setMic).toHaveBeenLastCalledWith(true);
+    expect(state().micEnabled).toBe(true);
+    await unmount();
+  });
+
+  it("ends muted when tapped again while the mic is still opening", async () => {
+    const room = await asSpeaker();
+    const { setMic, finish } = slowMic(room);
+
+    await act(async () => state().toggleMic());
+    expect(state().micEnabled).toBe(true);
+    await act(async () => state().toggleMic());
+    expect(state().micEnabled).toBe(false);
+
+    await finish(); // the mic opened; the second tap is still to be done
+    expect(state().micEnabled).toBe(false);
+    await finish();
+    expect(setMic.mock.calls).toEqual([[true], [false]]);
+    expect(room.localParticipant.isMicrophoneEnabled).toBe(false);
+    expect(state().micEnabled).toBe(false);
+    await unmount();
+  });
+
+  it("follows the last of several quick taps", async () => {
+    const room = await asSpeaker();
+    const { setMic, finish } = slowMic(room);
+
+    await act(async () => state().toggleMic());
+    await act(async () => state().toggleMic());
+    await act(async () => state().toggleMic());
+    await finish();
+
+    expect(setMic.mock.calls).toEqual([[true]]);
+    expect(state().micEnabled).toBe(true);
+    await unmount();
+  });
+
+  it("doesn't undo a host's mute that lands while the mic is opening", async () => {
+    const room = await asSpeaker();
+    let done = () => {};
+    const setMic = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+    room.localParticipant.setMicrophoneEnabled = setMic;
+
+    await act(async () => state().toggleMic());
+    await mutedByHost(room);
+    await act(async () => done());
+
+    expect(setMic).toHaveBeenCalledTimes(1);
+    expect(state().micEnabled).toBe(false);
+    await unmount();
+  });
+
+  it("closes a mic that was still opening when they're moved off the stage", async () => {
+    const room = await asSpeaker();
+    const { setMic, finish } = slowMic(room);
+    await act(async () => state().toggleMic());
+
+    await act(async () => {
+      room.localParticipant.permissions = { canPublish: false };
+      room.emit("participantPermissionsChanged");
+    });
+    expect(state().micEnabled).toBe(false);
+    await finish();
+    await finish();
+
+    expect(setMic).toHaveBeenLastCalledWith(false);
+    expect(state().micError).toBeNull();
+    await unmount();
+  });
+
+  it("says nothing about a mic that fails after they've left", async () => {
+    const room = await asSpeaker();
+    let fail = (_: Error) => {};
+    room.localParticipant.setMicrophoneEnabled = vi.fn(
+      () => new Promise<void>((_, reject) => (fail = reject)),
+    );
+    await act(async () => state().toggleMic());
+    await act(async () => state().leave());
+    await act(async () => fail(new Error("closed")));
+
+    expect(state().micEnabled).toBe(false);
+    expect(state().micError).toBeNull();
     await unmount();
   });
 

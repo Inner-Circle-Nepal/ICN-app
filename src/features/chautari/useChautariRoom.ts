@@ -492,6 +492,52 @@ export function useChautariRoom(
     setMembers(reconciled);
   }, []);
 
+  /*
+   * The microphone.
+   *
+   * `micJob` is a change LiveKit is still working on, and what the reader last
+   * asked for. Opening a mic takes a moment, and LiveKit reports it as off
+   * until it has finished, so meanwhile the request is the truth; the rest of
+   * the time LiveKit is, because a host can mute someone without them tapping
+   * anything. The button, the mini bar and the tray must match what the next
+   * tap does, or a tap meant to mute opens the mic.
+   */
+  const micJob = useRef<{ room: Room; on: boolean } | null>(null);
+
+  const isMicOn = useCallback((room: Room): boolean => {
+    const job = micJob.current;
+    return job?.room === room ? job.on : room.localParticipant.isMicrophoneEnabled;
+  }, []);
+
+  /** Turn the mic on or off; the last request wins. Rejects if it can't be opened. */
+  const setMic = useCallback(async (room: Room, on: boolean): Promise<void> => {
+    setMicEnabled(on);
+    if (micJob.current?.room === room) {
+      // The change under way picks this up when it finishes.
+      micJob.current.on = on;
+      return;
+    }
+    const job = { room, on };
+    micJob.current = job;
+    let target: boolean;
+    let failure: unknown;
+    do {
+      target = job.on;
+      failure = null;
+      try {
+        await room.localParticipant.setMicrophoneEnabled(target);
+      } catch (e) {
+        failure = e;
+      }
+      // Again only if the reader changed their mind, never because LiveKit
+      // disagrees: that may be the host muting them.
+    } while (job.on !== target);
+    if (micJob.current === job) micJob.current = null;
+    if (roomRef.current !== room) return;
+    setMicEnabled(room.localParticipant.isMicrophoneEnabled);
+    if (failure && target) throw failure;
+  }, []);
+
   const teardown = useCallback(async () => {
     generation.current += 1;
     const room = roomRef.current;
@@ -667,11 +713,8 @@ export function useChautariRoom(
                 setQuestionPutOff(false);
                 setHandAtStart(mustAnswer && !onStage && Boolean(me.attributes?.hand));
                 // Off until they answer. The server mutes them too.
-                micWasOn.current = mustAnswer && onStage && me.isMicrophoneEnabled;
-                if (micWasOn.current) {
-                  setMicEnabled(false);
-                  void me.setMicrophoneEnabled(false).catch(() => undefined);
-                }
+                micWasOn.current = mustAnswer && onStage && isMicOn(room);
+                if (micWasOn.current) void setMic(room, false).catch(() => undefined);
               }
               if (packet) roomEventListeners.current.forEach((listener) => listener(packet));
             } else if (topic === REACTION_TOPIC) {
@@ -683,18 +726,25 @@ export function useChautariRoom(
           .on(RoomEvent.ParticipantDisconnected, () => syncMembers(room))
           .on(RoomEvent.TrackPublished, () => syncMembers(room))
           .on(RoomEvent.TrackUnpublished, () => syncMembers(room))
-          .on(RoomEvent.TrackMuted, () => syncMembers(room))
-          .on(RoomEvent.TrackUnmuted, () => syncMembers(room))
+          /* Also how a host's mute reaches the person it mutes. */
+          .on(RoomEvent.TrackMuted, () => {
+            setMicEnabled(isMicOn(room));
+            syncMembers(room);
+          })
+          .on(RoomEvent.TrackUnmuted, () => {
+            setMicEnabled(isMicOn(room));
+            syncMembers(room);
+          })
           .on(RoomEvent.ActiveSpeakersChanged, () => syncMembers(room))
           /* A picture set or cleared mid-room, relayed by LiveKit. */
           .on(RoomEvent.ParticipantMetadataChanged, () => syncMembers(room))
           .on(RoomEvent.ParticipantAttributesChanged, () => syncMembers(room))
           .on(RoomEvent.LocalTrackPublished, () => {
-            setMicEnabled(room.localParticipant.isMicrophoneEnabled);
+            setMicEnabled(isMicOn(room));
             syncMembers(room);
           })
           .on(RoomEvent.LocalTrackUnpublished, () => {
-            setMicEnabled(room.localParticipant.isMicrophoneEnabled);
+            setMicEnabled(isMicOn(room));
             syncMembers(room);
           })
           /*
@@ -703,8 +753,11 @@ export function useChautariRoom(
            * rather than at the next reconnect.
            */
           .on(RoomEvent.ParticipantPermissionsChanged, () => {
-            setCanPublish(Boolean(room.localParticipant.permissions?.canPublish));
-            setMicEnabled(room.localParticipant.isMicrophoneEnabled);
+            const onStage = Boolean(room.localParticipant.permissions?.canPublish);
+            setCanPublish(onStage);
+            // Off the stage: a mic still opening must not stay open.
+            if (!onStage && micJob.current?.room === room) micJob.current.on = false;
+            setMicEnabled(isMicOn(room));
             syncMembers(room);
           })
           /*
@@ -792,6 +845,8 @@ export function useChautariRoom(
     markLost,
     beginRejoin,
     scheduleRejoin,
+    isMicOn,
+    setMic,
   ]);
 
   const connect = useCallback(() => join(false), [join]);
@@ -842,7 +897,7 @@ export function useChautariRoom(
     const room = roomRef.current;
     if (!room || !canPublish) return;
 
-    const next = !room.localParticipant.isMicrophoneEnabled;
+    const next = !isMicOn(room);
     if (next && question === "stage") {
       // No live mic in a recording before they've answered: ask again.
       setQuestionPutOff(false);
@@ -850,24 +905,18 @@ export function useChautariRoom(
     }
     setMicError(null);
     setMicBlocked(false);
-    // Optimistic, then corrected by LocalTrackPublished/Unpublished — the
-    // button must not feel laggy while the track negotiates.
-    setMicEnabled(next);
-    void room.localParticipant.setMicrophoneEnabled(next).catch((e: unknown) => {
+    void setMic(room, next).catch((e: unknown) => {
       /*
        * Reverting silently was the old behaviour, and it is the reason this
        * exists: a reader who had denied the microphone permission tapped the
        * button, watched it flip back, and had nothing to act on. The button
        * must never imply a live microphone it does not have.
        */
-      setMicEnabled(room.localParticipant.isMicrophoneEnabled);
-      if (next) {
-        const { message, blocked } = micFailureMessage(e);
-        setMicError(message);
-        setMicBlocked(blocked);
-      }
+      const { message, blocked } = micFailureMessage(e);
+      setMicError(message);
+      setMicBlocked(blocked);
     });
-  }, [canPublish, question]);
+  }, [canPublish, question, isMicOn, setMic]);
 
   const dismissMicError = useCallback(() => {
     setMicError(null);
@@ -994,11 +1043,10 @@ export function useChautariRoom(
       if (consent) {
         noteRecordingConsent();
         setHandAtStart(false);
-        const me = roomRef.current?.localParticipant;
-        if (me && micWasOn.current) {
+        const room = roomRef.current;
+        if (room && micWasOn.current) {
           micWasOn.current = false;
-          setMicEnabled(true);
-          await me.setMicrophoneEnabled(true).catch(() => setMicEnabled(me.isMicrophoneEnabled));
+          await setMic(room, true).catch(() => undefined);
         }
         return;
       }
@@ -1008,7 +1056,7 @@ export function useChautariRoom(
       setMicEnabled(false);
       setRole("listener");
     },
-    [question, slug, noteRecordingConsent],
+    [question, slug, noteRecordingConsent, setMic],
   );
 
   return {
