@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { handAlertsOn, setHandAlerts } from "./roomAlerts";
+import { setHandAlerts } from "./roomAlerts";
 
 /**
  * The room's hands bell, remembered on this phone for every room the reader
