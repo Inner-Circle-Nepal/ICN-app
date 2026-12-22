@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@/features/chautari/chat";
 import {
   handAlertBody,
+  handAlertsOn,
+  onHandAlertsChange,
+  setHandAlerts,
   handsRaisedSince,
   isChatInView,
   isMentionOf,
@@ -120,5 +123,29 @@ describe("the chat in view", () => {
     expect(isChatInView("other")).toBe(false);
     setChatInView(null);
     expect(isChatInView("tea-talk")).toBe(false);
+  });
+});
+
+describe("the hands bell", () => {
+  it("starts off, and is on only for the room it was turned on in", () => {
+    expect(handAlertsOn("tea-talk")).toBe(false);
+    setHandAlerts("tea-talk", true);
+    expect(handAlertsOn("tea-talk")).toBe(true);
+    expect(handAlertsOn("other")).toBe(false);
+    setHandAlerts("tea-talk", false);
+    expect(handAlertsOn("tea-talk")).toBe(false);
+  });
+
+  it("tells listeners about real changes only", () => {
+    let calls = 0;
+    const stop = onHandAlertsChange(() => calls++);
+    setHandAlerts("a", true);
+    setHandAlerts("a", true);
+    setHandAlerts("b", false); // not on for b: nothing changes
+    setHandAlerts("a", false);
+    stop();
+    setHandAlerts("a", true);
+    expect(calls).toBe(2);
+    setHandAlerts("a", false);
   });
 });

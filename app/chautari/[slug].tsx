@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -67,7 +67,7 @@ import { RoomControls } from "@/components/chautari/RoomControls";
 import { InviteSheet } from "@/components/chautari/InviteSheet";
 import { AskToJoin } from "@/components/chautari/AskToJoin";
 import { JoinRequestsSheet, JoinRequestsStrip } from "@/components/chautari/JoinRequests";
-import { InfoIcon, LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
+import { BellIcon, InfoIcon, LockIcon, RecordIcon } from "@/components/chautari/RoomIcons";
 import {
   RoomHelpOverlay,
   useHelpTargets,
@@ -87,7 +87,8 @@ import { useRoomGifts } from "@/features/chautari/useRoomGifts";
 import { useWallet } from "@/features/wallet/useWallet";
 import { ChatSheet, ChatStrip } from "@/components/chautari/RoomChat";
 import { useRoomChat } from "@/features/chautari/useRoomChat";
-import { setChatInView } from "@/features/chautari/roomAlerts";
+import { handAlertsOn, onHandAlertsChange, setChatInView, setHandAlerts } from "@/features/chautari/roomAlerts";
+import { allowRoomAlerts } from "@/lib/notifications/local";
 import { useRoomEffects } from "@/features/chautari/useRoomEffects";
 import { useRoomReactions } from "@/features/chautari/useRoomReactions";
 import { ReactionLayer } from "@/components/chautari/ReactionLayer";
@@ -813,6 +814,35 @@ function ChautariRoomScreenActive() {
     canModerate && room.phase === "connected"
       ? { recording, busy: recordingBusy, onToggle: askToggleRecording }
       : null;
+
+  /*
+   * The bell: raised-hand notifications while the app is in the background,
+   * for the host and moderators who want them (off by default, the user:
+   * hosts won't want all the sounds). Turning it on is when the phone asks
+   * for notifications, if it hasn't. Read by `useRoomAlerts`.
+   */
+  const handBell = useSyncExternalStore(
+    onHandAlertsChange,
+    () => handAlertsOn(slug),
+    () => handAlertsOn(slug),
+  );
+  const toggleHandBell = useCallback(async () => {
+    if (handAlertsOn(slug)) {
+      setHandAlerts(slug, false);
+      toast.show({ icon: "bell", message: "Raised-hand notifications off." });
+      return;
+    }
+    if (!(await allowRoomAlerts())) {
+      toast.show({ icon: "info", message: "Notifications are off for this app. Turn them on in your phone's Settings." });
+      return;
+    }
+    setHandAlerts(slug, true);
+    toast.show({ icon: "bell", message: "You'll be notified when a hand goes up while you're away." });
+  }, [slug, toast]);
+  const bell =
+    canModerate && room.phase === "connected"
+      ? { on: handBell, onToggle: () => void toggleHandBell() }
+      : null;
   const lock = canChangeSettings
     ? {
         locked: inviteOnly,
@@ -841,6 +871,11 @@ function ChautariRoomScreenActive() {
         text: isHost
           ? "Start or stop recording. It's saved to Your recordings."
           : "Start or stop recording. It goes to the host.",
+      },
+      {
+        id: "bell",
+        title: "Hand alerts",
+        text: "Get a notification when someone raises a hand while you're out of the app.",
       },
       {
         id: "lock",
@@ -1140,6 +1175,7 @@ function ChautariRoomScreenActive() {
       onShare={share}
       lock={lock}
       record={record}
+      bell={bell}
       onHelp={() => setHelpOpen(true)}
       helpRef={helpTargets.ref}
     >
@@ -1376,6 +1412,7 @@ function ChautariRoomScreenActive() {
         myId={userId ?? null}
         myRole={room.role ? chatRole : null}
         canWrite={canChat}
+        people={room.members}
         onBlock={(message) =>
           toggleBlock({
             identity: message.authorId,
@@ -1444,6 +1481,7 @@ function Shell({
   title,
   lock = null,
   record,
+  bell,
   onHelp,
   helpRef,
 }: {
@@ -1460,6 +1498,8 @@ function Shell({
   lock?: { locked: boolean; busy: boolean; onToggle?: () => void } | null;
   /** Start or stop recording: the host and moderators in a live room. */
   record?: { recording: boolean; busy: boolean; onToggle: () => void } | null;
+  /** Raised-hand notifications on or off: the host and moderators in a live room. */
+  bell?: { on: boolean; onToggle: () => void } | null;
   /** The ⓘ: what every button in the room does. Only in the live room. */
   onHelp?: () => void;
   /** Lets the help overlay find the top bar's controls. */
@@ -1530,6 +1570,20 @@ function Shell({
                 size={20}
               />
             )}
+          </Pressable>
+        ) : null}
+        {bell ? (
+          <Pressable
+            ref={helpRef?.("bell")}
+            onPress={bell.onToggle}
+            hitSlop={8}
+            accessibilityRole="switch"
+            accessibilityLabel="Raised-hand notifications"
+            accessibilityHint="Notifies you when someone raises a hand while you're out of the app"
+            accessibilityState={{ checked: bell.on }}
+            style={({ pressed }) => [styles.lockBtn, pressed && styles.lockBtnPressed]}
+          >
+            <BellIcon color={palette.ink} size={19} on={bell.on} />
           </Pressable>
         ) : null}
         {lock?.onToggle ? (

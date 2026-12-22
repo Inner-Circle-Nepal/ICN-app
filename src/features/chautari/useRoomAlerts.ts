@@ -6,12 +6,14 @@ import { dismissRoomAlerts, showRoomAlert } from "@/lib/notifications/local";
 import { getBlockedIdentities, onBlockedPeopleChange } from "@/lib/storage/chautariBlocks";
 import {
   handAlertBody,
+  handAlertsOn,
   handsRaisedSince,
   isChatInView,
   isMentionOf,
   mentionBody,
   raisedHands,
   runsRoom,
+  setHandAlerts,
 } from "./roomAlerts";
 import type { ChautariRoomState } from "./useChautariRoom";
 
@@ -55,6 +57,9 @@ export function useRoomAlerts({
     };
   }, [handsId, mentionId]);
 
+  // The bell starts off each time the room is joined.
+  useEffect(() => () => setHandAlerts(slug, false), [slug]);
+
   // Read by the packet listener below; kept current after each render.
   const titleRef = useRef(title);
   const meRef = useRef({ identity: myIdentity, username: myUsername });
@@ -75,9 +80,9 @@ export function useRoomAlerts({
   }, []);
 
   /*
-   * Hands. The first look after (re)connecting is only a baseline: hands
-   * already up when the host arrives, or seen again after a reconnect, are
-   * not news.
+   * Hands, for a host or moderator who turned the bell on. The first look
+   * after (re)connecting is only a baseline: hands already up when the host
+   * arrives, or seen again after a reconnect, are not news.
    */
   const { members, role, phase } = room;
   const runs = runsRoom(role, members);
@@ -90,7 +95,7 @@ export function useRoomAlerts({
     const now = raisedHands(members);
     const before = known.current;
     known.current = now;
-    if (!before || !runs || appState.current === "active") return;
+    if (!before || !runs || !handAlertsOn(slug) || appState.current === "active") return;
     const fresh = handsRaisedSince(before, members);
     const newest = fresh[fresh.length - 1];
     if (!newest) return;
@@ -100,7 +105,7 @@ export function useRoomAlerts({
       body: handAlertBody(newest.name, now.size),
       path,
     });
-  }, [members, runs, phase, handsId, path]);
+  }, [members, runs, phase, slug, handsId, path]);
 
   // Mentions: only live messages, never the history loaded on joining.
   const { onChatPacket } = room;

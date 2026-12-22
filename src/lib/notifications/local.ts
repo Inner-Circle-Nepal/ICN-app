@@ -37,6 +37,27 @@ function ensureRoomChannel(): Promise<void> {
 }
 
 /**
+ * Make sure room alerts can show, asking the reader if they haven't been
+ * asked. Called when they turn an alert on (the room's hands bell): asked
+ * only by the people it affects, when it affects them. `false` when the
+ * answer is no, or the system won't ask again (Settings can fix that).
+ */
+export async function allowRoomAlerts(): Promise<boolean> {
+  const N = Platform.OS !== "web" ? notificationsModule() : null;
+  if (!N) return false;
+  try {
+    // Android 13 asks only once the app has a channel.
+    await ensureRoomChannel();
+    const current = await N.getPermissionsAsync();
+    if (current.granted) return true;
+    if (!current.canAskAgain) return false;
+    return (await N.requestPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Show a notification now. `id` replaces an earlier one with the same id
  * (one hands alert per room, kept current). Never throws.
  */

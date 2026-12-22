@@ -26,6 +26,12 @@ import {
 } from "@/features/chautari/chat";
 import { giftArt } from "@/features/chautari/gifts";
 import type { RoomChat } from "@/features/chautari/useRoomChat";
+import {
+  insertMention,
+  mentionCandidates,
+  mentionQuery,
+  type PickerMember,
+} from "@/features/chautari/mentionPicker";
 import { useTheme } from "@/hooks/useTheme";
 import { fontFamilies, spacing, type ThemePalette } from "@/theme/tokens";
 import { Avatar } from "./Avatar";
@@ -151,6 +157,7 @@ export function ChatSheet({
   cannotWriteReason,
   onBlock,
   onReport,
+  people = [],
 }: {
   visible: boolean;
   onClose: () => void;
@@ -164,10 +171,28 @@ export function ChatSheet({
   /** Block the message's author: their audio and messages, on this device. */
   onBlock: (message: ChatMessage) => void;
   onReport: (message: ChatMessage, reason: ReportReasonId, details: string) => void;
+  /** Who's in the room, offered when the reader types `@` (mentionPicker.ts). */
+  people?: readonly PickerMember[];
 }) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState("");
+  /*
+   * Where the cursor is, for the @ picker. After a pick the cursor is placed
+   * once (`placeCursor`), then the field is left alone again: holding
+   * `selection` for good fights the keyboard.
+   */
+  const [cursor, setCursor] = useState(0);
+  const [placeCursor, setPlaceCursor] = useState<{ start: number; end: number } | undefined>();
+  const typing = mentionQuery(draft, cursor);
+  const picks = typing ? mentionCandidates(people, typing.query) : [];
+  const pick = (username: string) => {
+    if (!typing) return;
+    const next = insertMention(draft, typing.start, cursor, username);
+    setDraft(next.text);
+    setCursor(next.cursor);
+    setPlaceCursor({ start: next.cursor, end: next.cursor });
+  };
   // Someone else's message, long-pressed: its options replace the composer.
   const [acting, setActing] = useState<ChatMessage | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -391,10 +416,40 @@ export function ChatSheet({
               )}
             </View>
           ) : canWrite ? (
+            <>
+            {picks.length > 0 ? (
+              <View
+                style={[styles.picker, { borderTopColor: palette.rule }]}
+                accessibilityLabel="People in the room to mention"
+              >
+                {picks.map((p) => (
+                  <Pressable
+                    key={p.identity}
+                    onPress={() => pick(p.username!)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mention ${p.name}, @${p.username}`}
+                    style={({ pressed }) => [styles.pickRow, pressed && styles.pressed]}
+                  >
+                    <Avatar name={p.name} size="sm" imageUrl={p.avatarUrl} />
+                    <Text style={[styles.pickName, { color: palette.ink }]} numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                    <Text style={[styles.pickHandle, { color: palette.quiet }]} numberOfLines={1}>
+                      @{p.username}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             <View style={[styles.composer, { borderTopColor: palette.rule }]}>
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
+                selection={placeCursor}
+                onSelectionChange={(e) => {
+                  setCursor(e.nativeEvent.selection.end);
+                  if (placeCursor) setPlaceCursor(undefined);
+                }}
                 placeholder="Say something…"
                 placeholderTextColor={palette.quiet}
                 style={[styles.input, { color: palette.ink, borderColor: palette.rule2 }]}
@@ -426,6 +481,7 @@ export function ChatSheet({
                 </Text>
               </Pressable>
             </View>
+            </>
           ) : (
             <Text style={[styles.cannot, { color: palette.quiet, borderTopColor: palette.rule }]}>
               {cannotWriteReason}
@@ -516,6 +572,14 @@ const styles = StyleSheet.create({
   giftName: { fontFamily: fontFamilies.sansMedium },
 
   error: { paddingHorizontal: spacing.gutter, paddingBottom: spacing.xs },
+  picker: {
+    paddingHorizontal: spacing.gutter,
+    paddingVertical: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  pickRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: 44 },
+  pickName: { fontFamily: fontFamilies.sansMedium, fontSize: 14, flexShrink: 1 },
+  pickHandle: { fontFamily: fontFamilies.sansRegular, fontSize: 13, flexShrink: 1 },
   composer: {
     flexDirection: "row",
     alignItems: "center",

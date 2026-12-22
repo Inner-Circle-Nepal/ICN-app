@@ -1,8 +1,10 @@
 /**
  * Alerts from a Chautari room the reader is in (the user, 2026-12-22):
  *
- * - **Raised hands** go to the host and moderators, as a notification while
- *   the app is in the background. In the app the room already shows them.
+ * - **Raised hands** go to the host and moderators who turned on the bell in
+ *   the room's top bar, as a notification while the app is in the
+ *   background (opt-in, the user: hosts won't want all the sounds). In the
+ *   app the room already shows them. The bell starts off in every room.
  * - **@mentions** in the chat go to the person named: a notification in the
  *   background, a toast in the app, nothing while that room's chat is open.
  *
@@ -105,4 +107,31 @@ export function setChatInView(slug: string | null): void {
 
 export function isChatInView(slug: string): boolean {
   return chatInView === slug;
+}
+
+/*
+ * The bell: whether this reader wants raised-hand notifications in a room.
+ * Kept in memory only, so it starts off each time a room is joined. A tiny
+ * store, because the room screen shows it and `useRoomAlerts` (which
+ * outlives the screen) reads it.
+ */
+let handAlertsRoom: string | null = null;
+const handAlertListeners = new Set<() => void>();
+
+export function setHandAlerts(slug: string, on: boolean): void {
+  const next = on ? slug : handAlertsRoom === slug ? null : handAlertsRoom;
+  if (next === handAlertsRoom) return;
+  handAlertsRoom = next;
+  handAlertListeners.forEach((l) => l());
+}
+
+export function handAlertsOn(slug: string): boolean {
+  return handAlertsRoom === slug;
+}
+
+export function onHandAlertsChange(listener: () => void): () => void {
+  handAlertListeners.add(listener);
+  return () => {
+    handAlertListeners.delete(listener);
+  };
 }

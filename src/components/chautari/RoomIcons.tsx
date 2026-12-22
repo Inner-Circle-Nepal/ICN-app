@@ -57,6 +57,34 @@ export function HandIcon({ size = 20, color }: { size?: number; color: string })
   );
 }
 
+/**
+ * A bell: raised-hand notifications for the host and moderators. Filled when
+ * they're on; an outline with a slash when off, like the muted microphone.
+ */
+export function BellIcon({
+  size = 20,
+  color,
+  on,
+}: {
+  size?: number;
+  color: string;
+  on: boolean;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+        fill={on ? color : "none"}
+      />
+      <Path d="M10 20.5a2 2 0 0 0 4 0" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      {on ? null : <Path d="M4 4l16 16" stroke={color} strokeWidth={1.7} strokeLinecap="round" />}
+    </Svg>
+  );
+}
+
 /** A padlock: shut for an invite-only room, open (shackle lifted) for a public one. */
 export function LockIcon({
   size = 20,

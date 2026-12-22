@@ -26,6 +26,7 @@ import { fontFamilies } from "@/theme/tokens";
 export type HelpId =
   | "back"
   | "record"
+  | "bell"
   | "lock"
   | "share"
   | "leave"
