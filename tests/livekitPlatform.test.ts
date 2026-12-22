@@ -84,3 +84,20 @@ describe("web always has WebRTC", () => {
     expect(web.isLiveKitAvailable()).toBe(true);
   });
 });
+
+describe("Android plays rooms as media", () => {
+  /*
+   * Android's screen recorder captures only media and game sound: a room
+   * played as a call (LiveKit's default) recorded as silence. The playback
+   * side is fixed at app start by the plugin option; `audioSession.start()`
+   * sets the matching mode, which can't be tested without the native module.
+   */
+  it("keeps the LiveKit plugin's audioType on media", async () => {
+    const { readFileSync } = await import("node:fs");
+    const config = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
+    const plugin = (config.expo.plugins as unknown[]).find(
+      (p) => Array.isArray(p) && p[0] === "@livekit/react-native-expo-plugin",
+    ) as [string, { android?: { audioType?: string } }] | undefined;
+    expect(plugin?.[1].android?.audioType).toBe("media");
+  });
+});
