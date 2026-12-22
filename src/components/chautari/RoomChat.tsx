@@ -243,10 +243,12 @@ export function ChatSheet({
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
-      <KeyboardAvoidingView
-        style={styles.frame}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      {/*
+        "padding" on Android too: the app draws edge to edge, so Android no
+        longer shrinks the window for the keyboard, and the composer (and the
+        @ picker) sat under it. Same as sign-in and the new-room form.
+      */}
+      <KeyboardAvoidingView style={styles.frame} behavior="padding">
         <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Close chat" />
         <View
           style={[

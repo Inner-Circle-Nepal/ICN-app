@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AppState, LogBox, Platform, StyleSheet, View } from "react-native";
-import { Stack, useRouter } from "expo-router";
+import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
@@ -96,6 +96,12 @@ const backendLoaded = loadRememberedBackend();
 
 function AppShell() {
   const router = useRouter();
+  // Where the reader is now, read by the notification tap below.
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
   const { palette, resolvedMode } = useAppTheme();
 
   /*
@@ -126,9 +132,11 @@ function AppShell() {
         return;
       }
       const target = deepLinkToRouterPath(resolved);
-      if (target && target !== "/") {
-        router.push(target);
-      }
+      if (!target || target === "/") return;
+      // Already on it (a Chautari room's own alert, tapped from inside the
+      // room): a second copy of the screen would stay behind after leaving.
+      if (safeDecode(target) === safeDecode(pathnameRef.current)) return;
+      router.push(target);
     };
 
     /*
@@ -442,3 +450,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+
+function safeDecode(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
