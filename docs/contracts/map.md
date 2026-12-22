@@ -23,7 +23,7 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Push tokens and per-type opt-ins | Supabase RPCs | `pushRegistry.ts` |
 | Which reader a phone's push token belongs to | Site `POST`/`DELETE /api/reader/push-token` (Clerk bearer) | `readerProfile.ts`, `PushAccountLink.tsx` |
 | Reader profiles, follows | Site `/api/reader/*` (Clerk bearer) | `readerProfile.ts` |
-| A reader's own followers and following lists (not deployed yet) | Site `GET /api/reader/profile/[username]/followers`, `GET /api/reader/profile/[username]/following` (Clerk bearer, owner only) | `readerProfile.ts` (`getFollowList`), `useFollowList.ts` |
+| A reader's own followers and following lists | Site `GET /api/reader/profile/[username]/followers`, `GET /api/reader/profile/[username]/following` (Clerk bearer, owner only) | `readerProfile.ts` (`getFollowList`), `useFollowList.ts` |
 | People search, @handle dropdowns | Supabase RPC `search_reader_profiles` (anon key; `supabase/legacy-migrations/20261118_reader_profile_search.sql`) | `readerSearch.ts` |
 | Chautari | Site `/api/chautari/*` at `CHAUTARI_API_URL` (Clerk bearer) | `chautari.ts` |
 | Reports | Site `POST /api/reader/report` (Clerk bearer) | `readerProfile.ts` |
@@ -32,12 +32,12 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | Gifts | Site `POST /api/chautari/gift` (Clerk bearer) | `chautari.ts` |
 | A room's supporters; for its host, the gift timeline and totals | Site `GET /api/chautari/rooms/[slug]/gifts` (Clerk bearer) | `chautari.ts` (`getRoomSupporters`), `useRoomSupporters` |
 | Host earnings (points, per room, top supporters) | Site `GET /api/reader/earnings` (Clerk bearer) | `readerProfile.ts`, shown on `app/chautari/earn.tsx` |
-| Recording: start/stop, stage consent (not deployed yet) | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | `chautari.ts` (`setRecording`, `setRecordingConsent`; consent also goes with `setHandRaised`) |
-| The host's recordings: list, play, share, publish, delete (not deployed yet) | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | `readerProfile.ts` (`getMyRecordings`, `getMyRecording`, `setRecordingVisibility`, `deleteMyRecording`), `useRecordings.ts` |
-| A recording's audio, when kept on the droplet (not deployed yet) | Site `GET /api/recordings/file/[name]` (signed link, never built by the app) | the `audioUrl` other routes return |
-| A shared recording (not deployed yet) | Site `GET /api/recordings/shared/[token]` (public) | `readerProfile.ts` (`getSharedRecording`), `useRecordings.ts` (`useSharedRecording`) |
-| Posts: photo upload, create, delete (not deployed yet) | Site `POST /api/reader/posts/photos`, `POST /api/reader/posts`, `DELETE /api/reader/posts/[id]` (Clerk bearer) | `posts.ts` (`uploadPostPhoto`, `createPost`, `deletePost`), `usePosts.ts` |
-| A reader's posts; playing a recording post (not deployed yet) | Site `GET /api/reader/profile/[username]/posts` (public, optional bearer for `mine`), `GET /api/reader/posts/[id]/audio` (public) | `posts.ts` (`getProfilePosts`, `getPostAudio`), `usePosts.ts` (`useProfilePosts`) |
-| The Following feed (not deployed yet) | Site `GET /api/reader/feed` (Clerk bearer) | `posts.ts` (`getFeed`), `usePosts.ts` (`useFeed`) |
+| Recording: start/stop, stage consent | Site `POST /api/chautari/recording`, `/recording-consent` (Clerk bearer) | `chautari.ts` (`setRecording`, `setRecordingConsent`; consent also goes with `setHandRaised`) |
+| The host's recordings: list, play, share, publish, delete | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | `readerProfile.ts` (`getMyRecordings`, `getMyRecording`, `setRecordingVisibility`, `deleteMyRecording`), `useRecordings.ts` |
+| A recording's audio, when kept on the droplet | Site `GET /api/recordings/file/[name]` (signed link, never built by the app) | the `audioUrl` other routes return |
+| A shared recording | Site `GET /api/recordings/shared/[token]` (public) | `readerProfile.ts` (`getSharedRecording`), `useRecordings.ts` (`useSharedRecording`) |
+| Posts: photo upload, create, delete | Site `POST /api/reader/posts/photos`, `POST /api/reader/posts`, `DELETE /api/reader/posts/[id]` (Clerk bearer) | `posts.ts` (`uploadPostPhoto`, `createPost`, `deletePost`), `usePosts.ts` |
+| A reader's posts; playing a recording post | Site `GET /api/reader/profile/[username]/posts` (public, optional bearer for `mine`), `GET /api/reader/posts/[id]/audio` (public) | `posts.ts` (`getProfilePosts`, `getPostAudio`), `usePosts.ts` (`useProfilePosts`) |
+| The Following feed | Site `GET /api/reader/feed` (Clerk bearer) | `posts.ts` (`getFeed`), `usePosts.ts` (`useFeed`) |
 
 Site routes the app does **not** use (web or staff only): `/api/ads/click`, `/api/ads/impression`, `/api/cron/digest`, `/api/cron/forex`, `/api/cron/timesheets` (the cron routes are guarded by `CRON_SECRET`; the Chautari ones are in their contracts), `/api/edition`, `/api/market/nepse`, `/api/newsletter/unsubscribe`, `/api/og` (share images for web pages), `/api/push/subscribe` (Web Push for browsers), `/api/reader/newsletter`, `/api/reader/preferences` (edition stored in Clerk `publicMetadata`), `/api/search`, `/api/track`, and everything under `/admin`.
