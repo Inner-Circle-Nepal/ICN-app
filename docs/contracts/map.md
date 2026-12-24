@@ -36,6 +36,7 @@ Behaviour that spans the site repo, Supabase and the app. Change both sides toge
 | The host's recordings: list, play, share, publish, delete | Site `/api/reader/recordings`, `/api/reader/recordings/[id]` (Clerk bearer) | `readerProfile.ts` (`getMyRecordings`, `getMyRecording`, `setRecordingVisibility`, `deleteMyRecording`), `useRecordings.ts` |
 | A recording's audio, when kept on the droplet | Site `GET /api/recordings/file/[name]` (signed link, never built by the app) | the `audioUrl` other routes return |
 | A shared recording | Site `GET /api/recordings/shared/[token]` (public) | `readerProfile.ts` (`getSharedRecording`), `useRecordings.ts` (`useSharedRecording`) |
+| A shared recording, in a browser | Site page `/recording/[token]` (public) | not called: the app claims the same address (`docs/rules/links.md`) |
 | Posts: photo upload, create, delete | Site `POST /api/reader/posts/photos`, `POST /api/reader/posts`, `DELETE /api/reader/posts/[id]` (Clerk bearer) | `posts.ts` (`uploadPostPhoto`, `createPost`, `deletePost`), `usePosts.ts` |
 | A reader's posts; playing a recording post | Site `GET /api/reader/profile/[username]/posts` (public, optional bearer for `mine`), `GET /api/reader/posts/[id]/audio` (public) | `posts.ts` (`getProfilePosts`, `getPostAudio`), `usePosts.ts` (`useProfilePosts`) |
 | The Following feed | Site `GET /api/reader/feed` (Clerk bearer) | `posts.ts` (`getFeed`), `usePosts.ts` (`useFeed`) |
